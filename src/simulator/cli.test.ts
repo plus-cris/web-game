@@ -120,9 +120,36 @@ describe("Full Life CLI（投胎 → 人生 → 死亡闭环）", () => {
     expect(output).toContain("Final Realm")
     expect(output).toContain("Breakthroughs & Cultivation")
     expect(output).toContain("Events (total across runs)")
+    expect(output).toContain("Outcomes (total across runs)")
     expect(output).toContain("Realm by Element")
     expect(output).toContain("Intelligence -> Insight")
     expect(output).toContain("Duration: 25.00 ms")
+  })
+
+  it("Outcomes 区段按 count 降序、同数按复合键字典序，且不表述成概率", () => {
+    const base = runFullLifeSimulation({ runs: 1, seed: "outcome-sort" })
+    const report = {
+      ...base,
+      result: {
+        ...base.result,
+        outcomeTotals: {
+          "z_event:z_outcome": 2,
+          "a_event:a_outcome": 2,
+          "middle:event": 3,
+        },
+      },
+    }
+    const output = formatFullLifeReport(report)
+    const section = output.slice(
+      output.indexOf("Outcomes (total across runs)"),
+      output.indexOf("Realm by Element"),
+    )
+
+    expect(section).toContain("Outcomes (total across runs)")
+    expect(section.indexOf("middle:event  3")).toBeLessThan(section.indexOf("a_event:a_outcome  2"))
+    expect(section.indexOf("a_event:a_outcome  2")).toBeLessThan(section.indexOf("z_event:z_outcome  2"))
+    expect(section).not.toContain("%")
+    expect(section.toLowerCase()).not.toContain("rate")
   })
 
   it("Intelligence -> Insight 区段：按智力数值升序、含 avg/run 列", () => {
@@ -171,6 +198,7 @@ describe("Full Life CLI（投胎 → 人生 → 死亡闭环）", () => {
     })
 
     expect(JSON.parse(output)).toEqual(report)
+    expect(JSON.parse(output).result.outcomeTotals).toEqual(report.result.outcomeTotals)
     expect(output).not.toContain("Duration")
   })
 })

@@ -11,6 +11,7 @@ import type { FullLifeConfig, FullLifeSample } from "./FullLifeTypes.ts"
  */
 interface LifeTally {
   eventCounts: Record<string, number>
+  outcomeCounts: Record<string, number>
   stageBreakthroughs: number
   phaseBreakthroughs: number
 }
@@ -19,6 +20,9 @@ function tallyEvents(events: readonly DomainEvent[], tally: LifeTally): void {
   for (const event of events) {
     if (event.type === "life_event.triggered") {
       tally.eventCounts[event.eventId] = (tally.eventCounts[event.eventId] ?? 0) + 1
+    } else if (event.type === "life_event.outcome_resolved") {
+      const key = `${event.eventId}:${event.outcomeId}`
+      tally.outcomeCounts[key] = (tally.outcomeCounts[key] ?? 0) + 1
     } else if (event.type === "cultivation.stage_advanced") {
       tally.stageBreakthroughs++
     } else if (event.type === "cultivation.phase_advanced") {
@@ -52,7 +56,12 @@ export const fullLifeScenario: SimulationScenario<FullLifeConfig, FullLifeSample
     const life = config.life ?? LIFE_CONFIG
     const engine = new GameEngine(createNewGame({ seed: context.seed, life }))
     const innate = engine.currentState.player.innate
-    const tally: LifeTally = { eventCounts: {}, stageBreakthroughs: 0, phaseBreakthroughs: 0 }
+    const tally: LifeTally = {
+      eventCounts: {},
+      outcomeCounts: {},
+      stageBreakthroughs: 0,
+      phaseBreakthroughs: 0,
+    }
 
     let finalState = engine.currentState
     for (let year = 0; year < life.lifespan; year++) {
@@ -86,6 +95,7 @@ export const fullLifeScenario: SimulationScenario<FullLifeConfig, FullLifeSample
       stageBreakthroughs: tally.stageBreakthroughs,
       phaseBreakthroughs: tally.phaseBreakthroughs,
       eventCounts: tally.eventCounts,
+      outcomeCounts: tally.outcomeCounts,
       // 原始先天智力：从入局命格读取，未经任何扰动
       intelligence: innate.attributes.intelligence,
       // 顿悟次数直接取事件计数（life_event.triggered × cultivation_insight）

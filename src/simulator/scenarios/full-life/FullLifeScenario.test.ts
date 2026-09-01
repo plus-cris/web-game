@@ -80,4 +80,26 @@ describe("fullLifeScenario（投胎 → 人生 → 死亡 单局）", () => {
     expect(sample.cultivationInsightCount).toBe(sample.eventCounts["cultivation_insight"] ?? 0)
     expect(sample.cultivationInsightCount).toBeGreaterThanOrEqual(0)
   })
+
+  it("v0.7：outcomeCounts 只消费真实 resolved 事件，复合键与分支事件触发数一致", () => {
+    const sample = fullLifeScenario.run(contextAt(0), { life: { lifespan: 60 } })
+    const branchEventIds = [
+      "arduous_chore",
+      "ancient_encounter",
+      "kind_wanderer",
+      "basic_cultivation",
+    ]
+    const outcomeTotal = Object.values(sample.outcomeCounts).reduce((sum, count) => sum + count, 0)
+    const branchTriggerTotal = branchEventIds.reduce(
+      (sum, eventId) => sum + (sample.eventCounts[eventId] ?? 0),
+      0,
+    )
+
+    expect(outcomeTotal).toBe(branchTriggerTotal)
+    expect(outcomeTotal).toBeGreaterThan(0)
+    for (const [key, count] of Object.entries(sample.outcomeCounts)) {
+      expect(key).toMatch(/^[^:]+:[^:]+$/)
+      expect(count).toBeGreaterThan(0)
+    }
+  })
 })

@@ -253,6 +253,14 @@ export function formatFullLifeReport(
     lines.push(`  ${eventId}  ${count}`)
   }
 
+  lines.push("", "Outcomes (total across runs)")
+  const outcomeEntries = Object.entries(result.outcomeTotals).sort(
+    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+  )
+  for (const [outcomeKey, count] of outcomeEntries) {
+    lines.push(`  ${outcomeKey}  ${count}`)
+  }
+
   lines.push("", "Realm by Element")
   for (const element of ELEMENTS) {
     lines.push(ELEMENT_LABELS[element])

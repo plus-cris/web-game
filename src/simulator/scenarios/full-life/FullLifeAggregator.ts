@@ -55,6 +55,7 @@ function createResult(): FullLifeSimulationResult {
     stageBreakthroughs: createNumericSummary(),
     phaseBreakthroughs: createNumericSummary(),
     eventTotals: {},
+    outcomeTotals: {},
     realmByElement: createElementRealmRecord(),
     intelligence: createNumericSummary(),
     cultivationInsightCount: createNumericSummary(),
@@ -74,6 +75,9 @@ export const fullLifeAggregator = {
     addNumericValue(state.phaseBreakthroughs, sample.phaseBreakthroughs)
     for (const [eventId, count] of Object.entries(sample.eventCounts)) {
       state.eventTotals[eventId] = (state.eventTotals[eventId] ?? 0) + count
+    }
+    for (const [outcomeKey, count] of Object.entries(sample.outcomeCounts)) {
+      state.outcomeTotals[outcomeKey] = (state.outcomeTotals[outcomeKey] ?? 0) + count
     }
     bumpRealm(state.realmByElement[sample.mainRootElement], sample.finalRealm)
     addNumericValue(state.intelligence, sample.intelligence)

@@ -19,6 +19,7 @@ function sample(overrides: Partial<FullLifeSample> = {}): FullLifeSample {
     stageBreakthroughs: 0,
     phaseBreakthroughs: 0,
     eventCounts: { ordinary_day: 50 },
+    outcomeCounts: {},
     intelligence: 10,
     cultivationInsightCount: 3,
     ...overrides,
@@ -72,6 +73,25 @@ describe("fullLifeAggregator", () => {
     ])
 
     expect(result.eventTotals).toEqual({ ordinary_day: 80, basic_cultivation: 10 })
+  })
+
+  it("outcomeTotals 按稳定复合键跨局累计（不折算 rate）", () => {
+    const result = aggregate([
+      sample({ outcomeCounts: {
+        "arduous_chore:endure_training": 12,
+        "kind_wanderer:brief_encounter": 2,
+      } }),
+      sample({ outcomeCounts: {
+        "arduous_chore:endure_training": 8,
+        "arduous_chore:barely_finish": 4,
+      } }),
+    ])
+
+    expect(result.outcomeTotals).toEqual({
+      "arduous_chore:endure_training": 20,
+      "kind_wanderer:brief_encounter": 2,
+      "arduous_chore:barely_finish": 4,
+    })
   })
 
   it("realmByElement 交叉：rate 以该主灵根人数为分母", () => {
@@ -141,6 +161,7 @@ describe("fullLifeAggregator", () => {
     const result = aggregate([sample({ intelligence: 10, cultivationInsightCount: 1 })])
     expect(() => JSON.stringify(result)).not.toThrow()
     const parsed = JSON.parse(JSON.stringify(result)) as FullLifeSimulationResult
+    expect(parsed.outcomeTotals).toEqual({})
     expect(parsed.insightByIntelligence["10"]).toEqual({
       runs: 1,
       occurrences: 1,

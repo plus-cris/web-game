@@ -18,6 +18,9 @@ import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPo
  * 寿尽年份恰好消耗两次 RNG（triggerChance 的 chance roll + 单候选
  * 抽取的 next roll），不为「必定死亡」开免随机特例（RNG 契约不变）。
  * character.died 落地后 TickResolver 立即终止本 tick。
+ *
+ * v0.7 将四条既有事件迁移为非阻塞自动 Outcome：体质/幸运/魅力/意志
+ * 均以 value 10、disturbanceRate 0.15 判定，失败走末位无条件 fallback。
  * 数据表须 satisfies 显式表类型（AGENTS.md §3c）。
  */
 export const LIFE_EVENT_POOLS = [
@@ -69,7 +72,25 @@ export const LIFE_EVENT_POOLS = [
           { type: "flag.exists", key: "has_basic_cultivation_method" },
         ],
         weight: 80,
-        effects: [{ type: "cultivation.add", amount: 10 }],
+        outcomes: [
+          {
+            id: "steady_practice",
+            conditions: [
+              {
+                type: "attribute.at_least",
+                attribute: "willpower",
+                value: 10,
+                disturbanceRate: 0.15,
+              },
+            ],
+            effects: [{ type: "cultivation.add", amount: 14 }],
+          },
+          {
+            id: "distracted_practice",
+            conditions: [],
+            effects: [{ type: "cultivation.add", amount: 6 }],
+          },
+        ],
       },
       {
         id: "cultivation_insight",
@@ -105,7 +126,25 @@ export const LIFE_EVENT_POOLS = [
         id: "arduous_chore",
         conditions: [],
         weight: 30,
-        effects: [{ type: "cultivation.add", amount: 2 }],
+        outcomes: [
+          {
+            id: "endure_training",
+            conditions: [
+              {
+                type: "attribute.at_least",
+                attribute: "constitution",
+                value: 10,
+                disturbanceRate: 0.15,
+              },
+            ],
+            effects: [{ type: "cultivation.add", amount: 3 }],
+          },
+          {
+            id: "barely_finish",
+            conditions: [],
+            effects: [{ type: "cultivation.add", amount: 1 }],
+          },
+        ],
       },
     ],
   },
@@ -126,13 +165,49 @@ export const LIFE_EVENT_POOLS = [
         id: "ancient_encounter",
         conditions: [{ type: "age.at_least", value: 10 }],
         weight: 30,
-        effects: [{ type: "cultivation.add", amount: 30 }],
+        outcomes: [
+          {
+            id: "find_inheritance",
+            conditions: [
+              {
+                type: "attribute.at_least",
+                attribute: "luck",
+                value: 10,
+                disturbanceRate: 0.15,
+              },
+            ],
+            effects: [{ type: "cultivation.add", amount: 45 }],
+          },
+          {
+            id: "find_fragments",
+            conditions: [],
+            effects: [{ type: "cultivation.add", amount: 15 }],
+          },
+        ],
       },
       {
         id: "kind_wanderer",
         conditions: [],
         weight: 20,
-        effects: [{ type: "cultivation.add", amount: 5 }],
+        outcomes: [
+          {
+            id: "receive_guidance",
+            conditions: [
+              {
+                type: "attribute.at_least",
+                attribute: "charisma",
+                value: 10,
+                disturbanceRate: 0.15,
+              },
+            ],
+            effects: [{ type: "cultivation.add", amount: 8 }],
+          },
+          {
+            id: "brief_encounter",
+            conditions: [],
+            effects: [{ type: "cultivation.add", amount: 2 }],
+          },
+        ],
       },
     ],
   },
