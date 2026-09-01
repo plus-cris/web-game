@@ -15,6 +15,8 @@ function initialStateAtAge10(seed: number, flags: Record<string, boolean> = {}) 
       id: "player",
       age: 10,
       cultivation: { stage: "fanren", phase: null, exp: 0 },
+      // 默认内容表 lifespan 80：普通用例不触发终局（终局用例单独注入小寿命）
+      life: { status: "alive" as const, lifespan: 80, death: null },
     },
     flags,
   }

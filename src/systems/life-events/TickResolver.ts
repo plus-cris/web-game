@@ -10,6 +10,11 @@ import type { LifeEventPoolDefinition } from "./LifeEventPoolDefinition.ts"
 export interface TickResolutionResult {
   state: GameState
   events: DomainEvent[]
+  /**
+   * 本 tick 是否以角色死亡收场：true 表示当前 tick 已在 character.died
+   * 落地处立即终止，调用方（GameEngine）必须停止后续 tick。
+   */
+  terminated: boolean
 }
 
 /**
@@ -25,9 +30,14 @@ export interface TickResolutionResult {
  * 1. Sequential Resolution —— 不允许先抽完一个 Pool 的所有事件再统一执行；
  * 2. Pool 之间同样 sequential —— 前一个 Pool 的结果影响后一个 Pool 的 eligibility。
  *
+ * 终局中断：apply 到 character.died 后立即返回——不执行该事件剩余
+ * Effect、不继续当前 Pool 剩余 draws、不结算后续 Pool；已产生的
+ * life_event.triggered 与 character.died 保留在事件流中。
+ *
  * 随机消耗模式只由数据表决定：conditions 通过的 Pool 固定消耗一次 chance
  * roll（triggerChance=1 也消耗，保证「省略 ≡ 显式默认」），随后每次成功
- * draw 消耗一次 next()；候选池为空的 draw 不消耗。
+ * draw 消耗一次 next()；候选池为空的 draw 不消耗。死亡中断后不再有
+ * 任何 RNG 调用。
  */
 export function resolveTick(
   state: GameState,
@@ -35,10 +45,11 @@ export function resolveTick(
   rng: RandomSource,
 ): TickResolutionResult {
   const events: DomainEvent[] = []
+  let terminated = false
   // 拷贝后排序：不改入参数组；Array.prototype.sort 稳定，order 相同保持原序
   const orderedPools = [...pools].sort((a, b) => a.order - b.order)
 
-  for (const pool of orderedPools) {
+  pools: for (const pool of orderedPools) {
     // Pool 条件用「此刻」的 State 判定，而不是 tick 开始时的快照
     if (!evaluateConditions(pool.conditions, state)) {
       continue
@@ -60,9 +71,13 @@ export function resolveTick(
       for (const event of resolveLifeEvent(state, definition)) {
         state = applyEvent(state, event)
         events.push(event)
+        if (event.type === "character.died") {
+          terminated = true
+          break pools
+        }
       }
     }
   }
 
-  return { state, events }
+  return { state, events, terminated }
 }

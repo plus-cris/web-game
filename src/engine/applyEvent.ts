@@ -11,6 +11,7 @@ import type { DomainEvent } from "./DomainEvent.ts"
  * 是历史的唯一写入点——Scheduler / Resolver 均不得直接改动历史。
  * cultivation.gained 只累加 cultivation.exp；phase/stage 晋升事件只更新
  * cultivation 的 stage/phase——exp 是累计值，突破后完整保留。
+ * character.died 落地 life.status / life.death——死亡状态只能经此事件写入。
  * command.rejected 为纯事实记录，不修改状态。
  */
 export function applyEvent(state: GameState, event: DomainEvent): GameState {
@@ -64,6 +65,24 @@ export function applyEvent(state: GameState, event: DomainEvent): GameState {
       // 尝试与失败是纯事实记录：exp / stage / phase / 时间均不变
       // （失败时只有 RNG 状态由引擎写回，不走事件通道）
       return state
+    case "character.died":
+      // 死亡状态的唯一写入点：DeathRecord 字段整体来自事件，
+      // 不从当前 state 重算（age / atYear 已由 EffectResolver 捕获）
+      return {
+        ...state,
+        player: {
+          ...state.player,
+          life: {
+            ...state.player.life,
+            status: "dead",
+            death: {
+              cause: event.cause,
+              age: event.age,
+              atYear: event.atYear,
+            },
+          },
+        },
+      }
     case "life_event.triggered": {
       const previous = state.eventHistory.occurrences[event.eventId]
       return {

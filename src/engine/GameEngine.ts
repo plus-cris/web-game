@@ -40,6 +40,10 @@ export interface CultivationRuntimeOptions {
  * RNG 状态的读写只在 dispatch 首尾发生一次：入口从 state.rng 重建
  * RandomSource，出口把消耗后的状态写回新 GameState（AGENTS.md §3b）。
  * 被拒绝的命令零消耗：直接原引用返回旧 state。
+ *
+ * v0.5 终局：tick 内 character.died 落地后 resolveTick 返回 terminated，
+ * 本命令的剩余 tick 立即作废；此后一切推进类命令统一 GAME_ALREADY_ENDED。
+ * 引擎不自行判断 age >= lifespan——寿命规则完全由 terminal 事件池表达。
  */
 export class GameEngine {
   private state: GameState
@@ -66,6 +70,22 @@ export class GameEngine {
   }
 
   dispatch(command: GameCommand): DispatchResult {
+    // 终局封锁优先于一切命令自身校验：角色死亡后本局结束，
+    // 原引用返回旧 state、零事件池、零 RNG
+    if (this.state.player.life.status === "dead") {
+      return {
+        state: this.state,
+        events: [
+          {
+            type: "command.rejected",
+            command,
+            code: "GAME_ALREADY_ENDED",
+            reason: `角色已于第 ${this.state.player.life.death?.atYear ?? "?"} 年死亡（${this.state.player.life.death?.cause ?? "unknown"}），本局已结束`,
+          },
+        ],
+      }
+    }
+
     switch (command.type) {
       case "time.advance":
         return this.advanceTime(command)
@@ -101,6 +121,9 @@ export class GameEngine {
       const tickResult = resolveTick(state, this.pools, rng)
       state = tickResult.state
       events.push(...tickResult.events)
+      if (tickResult.terminated) {
+        break // 角色死亡：剩余 tick 作废，RNG 只写回实际消耗后的状态
+      }
     }
 
     state = { ...state, rng: { state: rng.getState() } }

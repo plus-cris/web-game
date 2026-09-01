@@ -58,7 +58,12 @@ function stateAtCultivation(
 ): GameState {
   return {
     ...createInitialState(seed),
-    player: { id: "player", age: 20, cultivation: { stage, phase, exp } },
+    player: {
+      id: "player",
+      age: 20,
+      cultivation: { stage, phase, exp },
+      life: { status: "alive", lifespan: 80, death: null },
+    },
   }
 }
 

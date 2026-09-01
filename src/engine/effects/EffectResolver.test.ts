@@ -29,4 +29,29 @@ describe("resolveEffect", () => {
     // 翻译不落地：flags 不在此处变化，落地只发生在 applyEvent
     expect(state.flags["has_method"]).toBeUndefined()
   })
+
+  it("character.die 翻译为 character.died，age / atYear 取结算时刻的 GameState", () => {
+    const base = createInitialState(1, { lifespan: 80 })
+    const state = {
+      ...base,
+      time: { year: 37 },
+      player: { ...base.player, age: 37 },
+    }
+    expect(resolveEffect(state, { type: "character.die", cause: "old_age" })).toEqual([
+      {
+        type: "character.died",
+        characterId: "player",
+        cause: "old_age",
+        age: 37,
+        atYear: 37,
+      },
+    ])
+  })
+
+  it("character.die 翻译不修改 State（冻结入参）", () => {
+    const state = deepFreeze(createInitialState(1, { lifespan: 3 }))
+    expect(() => resolveEffect(state, { type: "character.die", cause: "old_age" })).not.toThrow()
+    expect(state.player.life.status).toBe("alive")
+    expect(state.player.life.death).toBeNull()
+  })
 })

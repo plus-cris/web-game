@@ -33,6 +33,7 @@ function stateAtAge(age: number) {
       id: "player",
       age,
       cultivation: { stage: "fanren", phase: null, exp: 0 },
+      life: { status: "alive" as const, lifespan: 80, death: null },
     },
   }
 }
@@ -144,6 +145,7 @@ describe("isLifeEventEligible（maxOccurrences / cooldown）", () => {
         id: "player",
         age: 20,
         cultivation: { stage: "fanren", phase: null, exp: 0 },
+        life: { status: "alive" as const, lifespan: 80, death: null },
       },
       eventHistory: { occurrences },
     }

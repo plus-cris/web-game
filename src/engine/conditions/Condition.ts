@@ -12,6 +12,12 @@ export type Condition =
       value: number
     }
   | {
+      type: "life.alive"
+    }
+  | {
+      type: "life.lifespan_reached"
+    }
+  | {
       type: "cultivation.at_least"
       value: number
     }

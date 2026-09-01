@@ -8,9 +8,37 @@ import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPo
  *       → flag has_basic_cultivation_method 解锁 basic_cultivation / cultivation_insight
  *
  * cultivation_insight 带 cooldown 3，验证冷却机制。
+ *
+ * v0.5 新增 terminal 池（order 0，全表最高优先级）：
+ * 寿命条件放 Pool 层——未寿尽的年份条件短路、零 RNG 消耗；
+ * 寿尽年份恰好消耗两次 RNG（triggerChance 的 chance roll + 单候选
+ * 抽取的 next roll），不为「必定死亡」开免随机特例（RNG 契约不变）。
+ * character.died 落地后 TickResolver 立即终止本 tick。
  * 数据表须 satisfies 显式表类型（AGENTS.md §3c）。
  */
 export const LIFE_EVENT_POOLS = [
+  {
+    id: "terminal",
+    order: 0,
+    conditions: [
+      { type: "life.alive" },
+      { type: "life.lifespan_reached" },
+    ],
+    selection: {
+      draws: 1,
+      triggerChance: 1,
+      replacement: false,
+    },
+    events: [
+      {
+        id: "old_age_death",
+        conditions: [],
+        weight: 1,
+        maxOccurrences: 1,
+        effects: [{ type: "character.die", cause: "old_age" }],
+      },
+    ],
+  },
   {
     id: "cultivation",
     order: 20,

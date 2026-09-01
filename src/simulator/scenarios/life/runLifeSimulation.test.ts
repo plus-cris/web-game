@@ -12,6 +12,7 @@ function initialStateAtAge10(seed: number) {
       id: "player",
       age: 10,
       cultivation: { stage: "fanren", phase: null, exp: 0 },
+      life: { status: "alive" as const, lifespan: 80, death: null },
     },
   }
 }
@@ -68,6 +69,43 @@ describe("runLifeSimulation", () => {
     expect(frozen.time.year).toBe(10)
     expect(frozen.player.age).toBe(10)
     expect(frozen.player.cultivation.exp).toBe(0)
+  })
+
+  it("寿终年份立即停止：finalState 停在死亡年，事件流终于 character.died，无重复 GAME_ALREADY_ENDED", () => {
+    const base = createInitialState(9, { lifespan: 26 })
+    const initialState = {
+      ...base,
+      time: { year: 10 },
+      player: { ...base.player, age: 10 },
+    }
+
+    const { finalState, events } = runLifeSimulation({ initialState, years: 50 })
+
+    expect(finalState.player.life.status).toBe("dead")
+    expect(finalState.player.life.death).toEqual({ cause: "old_age", age: 26, atYear: 26 })
+    expect(finalState.player.age).toBe(26)
+    // 10 → 26 恰好 16 次 time.advanced；死亡后 34 个年份不再产生任何事件
+    expect(events.filter((event) => event.type === "time.advanced")).toHaveLength(16)
+    expect(events[events.length - 1]).toMatchObject({
+      type: "character.died",
+      cause: "old_age",
+      age: 26,
+    })
+    expect(events.some((event) => event.type === "command.rejected")).toBe(false)
+    expect(triggeredEventIds(events).filter((id) => id === "old_age_death")).toHaveLength(1)
+  })
+
+  it("同 seed + 短寿命 ⇒ 相同死亡年份与完整事件流", () => {
+    const makeInitial = () => {
+      const base = createInitialState(5, { lifespan: 15 })
+      return { ...base, time: { year: 10 }, player: { ...base.player, age: 10 } }
+    }
+    const runA = runLifeSimulation({ initialState: makeInitial(), years: 30 })
+    const runB = runLifeSimulation({ initialState: makeInitial(), years: 30 })
+
+    expect(runA.events).toEqual(runB.events)
+    expect(runA.finalState).toEqual(runB.finalState)
+    expect(runA.finalState.player.life.death?.age).toBe(15)
   })
 })
 

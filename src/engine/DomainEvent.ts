@@ -1,4 +1,5 @@
 import type { GameCommand } from "./GameCommand.ts"
+import type { DeathCause } from "./GameState.ts"
 
 /**
  * DomainEvent 表示「已经发生的游戏事实」——不是剧情内容，也不是 UI 指令。
@@ -30,6 +31,9 @@ export type BreakthroughErrorCode =
   | "CULTIVATION_APEX_REACHED"
   | "CULTIVATION_STATE_INVALID"
   | "CULTIVATION_CONFIG_INVALID"
+
+/** 终局封锁：角色死亡后一切推进类命令统一拒绝 */
+export type GameErrorCode = BreakthroughErrorCode | "GAME_ALREADY_ENDED"
 
 /** 突破尝试已发生（判定前的事实记录） */
 export interface CultivationBreakthroughAttemptedEvent {
@@ -77,12 +81,24 @@ export interface CultivationBreakthroughFailedEvent {
   exp: number
 }
 
+/**
+ * 玩家死亡（v0.5 终局事件）。age / atYear 由 EffectResolver 在结算时刻
+ * 从 GameState 捕获；落地后本 tick 立即终止、剩余时间推进作废。
+ */
+export interface CharacterDiedEvent {
+  type: "character.died"
+  characterId: string
+  cause: DeathCause
+  age: number
+  atYear: number
+}
+
 export interface CommandRejectedEvent {
   type: "command.rejected"
   command: GameCommand
   reason: string
-  /** 稳定错误码（可选：time.advance 等历史拒绝路径暂未编码） */
-  code?: BreakthroughErrorCode
+  /** 稳定错误码（可选：time.advance 非法参数等历史拒绝路径暂未编码） */
+  code?: GameErrorCode
 }
 
 export interface FlagSetEvent {
@@ -103,6 +119,7 @@ export type DomainEvent =
   | CultivationPhaseAdvancedEvent
   | CultivationStageAdvancedEvent
   | CultivationBreakthroughFailedEvent
+  | CharacterDiedEvent
   | CommandRejectedEvent
   | FlagSetEvent
   | FlagUnsetEvent

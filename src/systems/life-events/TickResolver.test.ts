@@ -3,6 +3,7 @@ import { resolveTick } from "./TickResolver.ts"
 import type { LifeEventPoolDefinition } from "./LifeEventPoolDefinition.ts"
 import type { LifeEventDefinition } from "./LifeEventDefinition.ts"
 import { createInitialState } from "../../engine/GameState.ts"
+import type { GameState } from "../../engine/GameState.ts"
 import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import type { DomainEvent } from "../../engine/DomainEvent.ts"
@@ -28,7 +29,7 @@ class StubRng implements RandomSource {
   }
 }
 
-function stateAt(age: number, exp = 0) {
+function stateAt(age: number, exp = 0): GameState {
   return {
     ...createInitialState(1),
     time: { year: age },
@@ -36,6 +37,8 @@ function stateAt(age: number, exp = 0) {
       id: "player",
       age,
       cultivation: { stage: "fanren", phase: null, exp },
+      // 80 岁：普通 tick 用例不触发终局（终局用例单独构造小寿命）
+      life: { status: "alive", lifespan: 80, death: null },
     },
   }
 }
@@ -368,5 +371,133 @@ describe("resolveTick", () => {
     expect(runA.state).toEqual(runB.state)
     expect(runA.state.eventHistory).toEqual(runB.state.eventHistory)
     expect(runA.state.flags).toEqual(runB.state.flags)
+  })
+})
+
+describe("resolveTick 终局中断（v0.5 character.died）", () => {
+  /** 与生产 terminal 池同构的测试池：order 0 + 两个生命条件 */
+  function terminalPool(
+    events: readonly LifeEventDefinition[],
+    selection: Partial<LifeEventPoolDefinition["selection"]> = {},
+  ): LifeEventPoolDefinition {
+    return {
+      id: "terminal",
+      order: 0,
+      conditions: [
+        { type: "life.alive" },
+        { type: "life.lifespan_reached" },
+      ],
+      selection: { draws: 1, triggerChance: 1, replacement: false, ...selection },
+      events,
+    }
+  }
+
+  const oldAgeDeath: LifeEventDefinition = {
+    id: "old_age_death",
+    conditions: [],
+    weight: 1,
+    maxOccurrences: 1,
+    effects: [{ type: "character.die", cause: "old_age" }],
+  }
+
+  function stateAtLife(age: number, lifespan: number): GameState {
+    const base = createInitialState(1, { lifespan })
+    return {
+      ...base,
+      time: { year: age },
+      player: { ...base.player, age },
+    }
+  }
+
+  it("寿尽 tick：事件流严格为 triggered → character.died，terminated=true，state 落地死亡", () => {
+    const rng = new StubRng([0.5, 0.5])
+    const { state, events, terminated } = resolveTick(
+      stateAtLife(80, 80),
+      [terminalPool([oldAgeDeath])],
+      rng,
+    )
+
+    expect(events).toEqual([
+      { type: "life_event.triggered", eventId: "old_age_death" },
+      { type: "character.died", characterId: "player", cause: "old_age", age: 80, atYear: 80 },
+    ])
+    expect(terminated).toBe(true)
+    expect(state.player.life.status).toBe("dead")
+    expect(state.player.life.death).toEqual({ cause: "old_age", age: 80, atYear: 80 })
+  })
+
+  it("死亡优先于所有其他 Pool，与数组原始顺序无关（terminal 放数组末位）", () => {
+    const pools = [
+      pool("daily", 30, [event("ordinary_day")]),
+      pool("cultivation", 20, [event("basic_cultivation")]),
+      terminalPool([oldAgeDeath]),
+    ]
+    const { events, terminated } = resolveTick(stateAtLife(80, 80), pools, new StubRng([0.5, 0.5]))
+
+    expect(triggeredIds(events)).toEqual(["old_age_death"])
+    expect(terminated).toBe(true)
+  })
+
+  it("死亡后不执行该事件剩余 Effect（die 之后的 cultivation.add 不出现）", () => {
+    const deathWithTrailing: LifeEventDefinition = {
+      ...oldAgeDeath,
+      effects: [
+        { type: "character.die", cause: "old_age" },
+        { type: "cultivation.add", amount: 999 },
+      ],
+    }
+    const { state, events } = resolveTick(
+      stateAtLife(80, 80),
+      [terminalPool([deathWithTrailing])],
+      new StubRng([0.5, 0.5]),
+    )
+
+    expect(events).toEqual([
+      { type: "life_event.triggered", eventId: "old_age_death" },
+      { type: "character.died", characterId: "player", cause: "old_age", age: 80, atYear: 80 },
+    ])
+    expect(state.player.cultivation.exp).toBe(0)
+  })
+
+  it("死亡后不继续当前 Pool 的剩余 draws（draws=3 + replacement=true 仍只 1 次）", () => {
+    const rng = new StubRng([0.5, 0.5, 0.5, 0.5, 0.5, 0.5])
+    const { events } = resolveTick(
+      stateAtLife(80, 80),
+      [terminalPool([oldAgeDeath], { draws: 3, replacement: true })],
+      rng,
+    )
+
+    expect(triggeredIds(events)).toEqual(["old_age_death"])
+    expect(rng.consumed).toBe(2) // chance roll + 单次 draw，死亡即止
+  })
+
+  it("未寿尽年份 terminal Pool 条件短路，零 RNG 消耗", () => {
+    const rng = new StubRng([0.5, 0.5])
+    const { events, terminated } = resolveTick(
+      stateAtLife(79, 80),
+      [terminalPool([oldAgeDeath])],
+      rng,
+    )
+
+    expect(events).toEqual([])
+    expect(terminated).toBe(false)
+    expect(rng.consumed).toBe(0)
+  })
+
+  it("寿尽年 terminal-only Pool 恰好消耗两次 RNG（chance roll + 单候选抽取）", () => {
+    const rng = new StubRng([0.5, 0.5, 0.5, 0.5])
+    resolveTick(stateAtLife(80, 80), [terminalPool([oldAgeDeath])], rng)
+    expect(rng.consumed).toBe(2)
+  })
+
+  it("终局路径不改入参（冻结 state 与 pools）", () => {
+    const frozenState = deepFreeze(stateAtLife(80, 80))
+    const frozenPools = deepFreeze([terminalPool([oldAgeDeath])])
+
+    expect(() => resolveTick(frozenState, frozenPools, new StubRng([0.5, 0.5]))).not.toThrow()
+    expect(frozenState.player.life.status).toBe("alive")
+    expect(frozenState.player.life.death).toBeNull()
+    expect(frozenState.eventHistory.occurrences["old_age_death"]).toBeUndefined()
+    expect(frozenPools[0]?.order).toBe(0)
   })
 })

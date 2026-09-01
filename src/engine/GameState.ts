@@ -1,5 +1,7 @@
 import { createRngState } from "./rng/RngState.ts"
 import type { RngState } from "./rng/RngState.ts"
+import { LIFE_CONFIG } from "../data/life.ts"
+import type { LifeConfig } from "../systems/life/life.types.ts"
 
 /**
  * GameState 只包含纯数据：可序列化、structured-clone friendly、
@@ -34,10 +36,37 @@ export interface CultivationState {
   exp: number
 }
 
+/**
+ * 死因（v0.5）。首期只有寿终一种；战斗、雷劫等死因由内容迭代扩展。
+ */
+export type DeathCause = "old_age"
+
+/**
+ * 死亡事实记录：由 applyEvent(character.died) 从事件字段落地，
+ * 只能整体写入，不允许部分修改。
+ */
+export interface DeathRecord {
+  cause: DeathCause
+  age: number
+  atYear: number
+}
+
+/**
+ * 生命状态（v0.5）：status 决定终局命令封锁，
+ * lifespan 是本局固定寿命（来自 LifeConfig，运行期只读），
+ * death 为 null 表示尚存活。
+ */
+export interface LifeState {
+  status: "alive" | "dead"
+  lifespan: number
+  death: DeathRecord | null
+}
+
 export interface CharacterState {
   id: string
   age: number
   cultivation: CultivationState
+  life: LifeState
 }
 
 /**
@@ -67,13 +96,21 @@ export interface GameState {
   flags: GameFlags
 }
 
-export function createInitialState(seed: number): GameState {
+export function createInitialState(seed: number, life: LifeConfig = LIFE_CONFIG): GameState {
+  if (!Number.isInteger(life.lifespan) || life.lifespan <= 0) {
+    throw new RangeError(`lifespan 必须为正有限整数，收到 ${life.lifespan}`)
+  }
   return {
     time: { year: 0 },
     player: {
       id: "player",
       age: 0,
       cultivation: { stage: "fanren", phase: null, exp: 0 },
+      life: {
+        status: "alive",
+        lifespan: life.lifespan,
+        death: null,
+      },
     },
     rng: createRngState(seed),
     eventHistory: { occurrences: {} },
