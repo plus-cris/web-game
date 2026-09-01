@@ -2,7 +2,7 @@ import type { NumericSummary } from "../../stats/NumericSummary.ts"
 import type {
   CharacterAttributes,
   Element,
-} from "../../../systems/reincarnation/model.ts"
+} from "../../../engine/CharacterProfile.ts"
 
 export type CharacterGenesisConfig = Record<string, never>
 

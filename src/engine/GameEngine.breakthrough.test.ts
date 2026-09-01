@@ -4,6 +4,7 @@ import { createInitialState } from "./GameState.ts"
 import type { GameState } from "./GameState.ts"
 import { SeededRandom } from "./rng/SeededRandom.ts"
 import { deepFreeze } from "../testing/deepFreeze.ts"
+import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import type { CultivationConfig } from "../systems/cultivation/cultivation.types.ts"
 
 /**
@@ -57,10 +58,11 @@ function stateAtCultivation(
   exp: number,
 ): GameState {
   return {
-    ...createInitialState(seed),
+    ...createInitialState({ seed, innate: createTestInnateProfile() }),
     player: {
       id: "player",
       age: 20,
+      innate: createTestInnateProfile(),
       cultivation: { stage, phase, exp },
       life: { status: "alive", lifespan: 80, death: null },
     },

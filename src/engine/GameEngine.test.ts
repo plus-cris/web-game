@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { GameEngine } from "./GameEngine.ts"
 import { createInitialState } from "./GameState.ts"
 import { deepFreeze } from "../testing/deepFreeze.ts"
+import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import { LIFE_EVENT_POOLS } from "../data/life-events.ts"
 import type { DomainEvent } from "./DomainEvent.ts"
 import type { Effect } from "./effects/Effect.ts"
@@ -9,11 +10,12 @@ import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPo
 
 function initialStateAtAge10(seed: number, flags: Record<string, boolean> = {}) {
   return {
-    ...createInitialState(seed),
+    ...createInitialState({ seed, innate: createTestInnateProfile() }),
     time: { year: 10 },
     player: {
       id: "player",
       age: 10,
+      innate: createTestInnateProfile(),
       cultivation: { stage: "fanren", phase: null, exp: 0 },
       // 默认内容表 lifespan 80：普通用例不触发终局（终局用例单独注入小寿命）
       life: { status: "alive" as const, lifespan: 80, death: null },

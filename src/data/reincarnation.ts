@@ -6,7 +6,7 @@ import type {
   Element,
   HeavenlyStem,
   Pillar,
-} from "../systems/reincarnation/model.ts"
+} from "../engine/CharacterProfile.ts"
 
 export const ELEMENTS = ["WOOD", "FIRE", "EARTH", "METAL", "WATER"] as const satisfies readonly Element[]
 

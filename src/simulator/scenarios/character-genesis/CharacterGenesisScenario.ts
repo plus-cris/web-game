@@ -1,6 +1,6 @@
 import { SeededRandom } from "../../../engine/rng/SeededRandom.ts"
 import { reincarnate } from "../../../systems/reincarnation/reincarnation.ts"
-import type { InnateTalent } from "../../../systems/reincarnation/model.ts"
+import type { InnateTalent } from "../../../engine/CharacterProfile.ts"
 import type { SimulationScenario } from "../../core/SimulationTypes.ts"
 import type {
   CharacterGenesisConfig,

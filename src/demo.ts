@@ -8,7 +8,7 @@
  * 运行：npm run demo
  */
 import { runLifeSimulation } from "./simulator/scenarios/life/runLifeSimulation.ts"
-import { createInitialState } from "./engine/GameState.ts"
+import { createNewGame } from "./systems/genesis/createNewGame.ts"
 import { GameEngine } from "./engine/GameEngine.ts"
 import { LIFE_EVENT_POOLS } from "./data/life-events.ts"
 import type { DeathCause } from "./engine/GameState.ts"
@@ -71,7 +71,8 @@ function renderYear(age: number, yearEvents: readonly DomainEvent[]): string[] {
 
 function main(): void {
   // 演示用小型寿命：26 岁 ⇒ 从 10 岁起的第 17 年触发终局
-  const base = createInitialState(20260901, { lifespan: 26 })
+  // 经生产工厂投胎：seed 决定命格，人生 RNG 从投胎结束处延续
+  const base = createNewGame({ seed: 20260901, life: { lifespan: 26 } })
   const initialState = {
     ...base,
     time: { year: 10 },

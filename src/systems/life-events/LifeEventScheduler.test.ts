@@ -4,6 +4,7 @@ import type { LifeEventPoolDefinition } from "./LifeEventPoolDefinition.ts"
 import { createInitialState } from "../../engine/GameState.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import { deepFreeze } from "../../testing/deepFreeze.ts"
+import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
 
 /** 固定序列的桩 RNG，附带消耗计数用于断言随机消耗模式 */
 class StubRng implements RandomSource {
@@ -27,11 +28,12 @@ class StubRng implements RandomSource {
 
 function stateAtAge(age: number) {
   return {
-    ...createInitialState(1),
+    ...createInitialState({ seed: 1, innate: createTestInnateProfile() }),
     time: { year: age },
     player: {
       id: "player",
       age,
+      innate: createTestInnateProfile(),
       cultivation: { stage: "fanren", phase: null, exp: 0 },
       life: { status: "alive" as const, lifespan: 80, death: null },
     },
@@ -139,11 +141,12 @@ describe("isLifeEventEligible（maxOccurrences / cooldown）", () => {
     occurrences: Record<string, { count: number; lastTriggeredAt: number }>,
   ) {
     return {
-      ...createInitialState(1),
+      ...createInitialState({ seed: 1, innate: createTestInnateProfile() }),
       time: { year },
       player: {
         id: "player",
         age: 20,
+        innate: createTestInnateProfile(),
         cultivation: { stage: "fanren", phase: null, exp: 0 },
         life: { status: "alive" as const, lifespan: 80, death: null },
       },

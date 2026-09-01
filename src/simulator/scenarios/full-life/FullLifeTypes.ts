@@ -1,6 +1,6 @@
 import type { DeathCause } from "../../../engine/GameState.ts"
 import type { LifeConfig } from "../../../systems/life/life.types.ts"
-import type { Element } from "../../../systems/reincarnation/model.ts"
+import type { Element } from "../../../engine/CharacterProfile.ts"
 import type { NumericSummary } from "../../stats/NumericSummary.ts"
 import type { CountRate } from "../character-genesis/CharacterGenesisTypes.ts"
 

@@ -1,6 +1,4 @@
-import { SeededRandom } from "../../../engine/rng/SeededRandom.ts"
-import { reincarnate } from "../../../systems/reincarnation/reincarnation.ts"
-import { createInitialState } from "../../../engine/GameState.ts"
+import { createNewGame } from "../../../systems/genesis/createNewGame.ts"
 import { GameEngine } from "../../../engine/GameEngine.ts"
 import { LIFE_CONFIG } from "../../../data/life.ts"
 import type { DomainEvent } from "../../../engine/DomainEvent.ts"
@@ -36,9 +34,9 @@ function realmKey(stage: string, phase: string | null): string {
 /**
  * full-life：投胎 → 人生事件循环 → 死亡 的完整单局。
  *
- * 随机流设计：投胎与人生共用同一条 RNG 流——投胎消耗掉的状态就是
- * 人生的 seed 起点（一个灵魂一条命运流）。这既避免两段各自从同一
- * run seed 起步造成的相关性，也让「投胎决定命运」在数据上连续。
+ * 随机流设计：经 createNewGame 工厂投胎与人生共用同一条 RNG 流——
+ * 投胎消耗掉的状态就是人生的 seed 起点（一个灵魂一条命运流）。
+ * 先天资料落在 GameState.player.innate，本场景不再持有旁路数据。
  *
  * 行为策略（模拟器层的最小玩家 AI）：
  * - 每年 time.advance(1)，寿终年引擎自动终止剩余循环；
@@ -51,11 +49,9 @@ function realmKey(stage: string, phase: string | null): string {
 export const fullLifeScenario: SimulationScenario<FullLifeConfig, FullLifeSample> = {
   id: "full-life",
   run(context, config) {
-    const rng = new SeededRandom(context.seed)
-    const genesis = reincarnate(rng)
-
     const life = config.life ?? LIFE_CONFIG
-    const engine = new GameEngine(createInitialState(rng.getState(), life))
+    const engine = new GameEngine(createNewGame({ seed: context.seed, life }))
+    const innate = engine.currentState.player.innate
     const tally: LifeTally = { eventCounts: {}, stageBreakthroughs: 0, phaseBreakthroughs: 0 }
 
     let finalState = engine.currentState
@@ -78,7 +74,8 @@ export const fullLifeScenario: SimulationScenario<FullLifeConfig, FullLifeSample
     const cultivation = finalState.player.cultivation
     const death = finalState.player.life.death
     return {
-      mainRootElement: genesis.mainRootElement,
+      // 主灵根从 GameState.player.innate 读取（v0.6：先天资料入局）
+      mainRootElement: innate.mainRootElement,
       // 固定寿命下循环必以死亡收场；兜底仅服务类型完备
       deathAge: death?.age ?? life.lifespan,
       deathCause: death?.cause ?? "old_age",

@@ -1,5 +1,5 @@
 import { ATTRIBUTE_KEYS, ELEMENTS } from "../data/reincarnation.ts"
-import type { CharacterAttributes, Element } from "../systems/reincarnation/model.ts"
+import type { CharacterAttributes, Element } from "../engine/CharacterProfile.ts"
 import type { DeathCause } from "../engine/GameState.ts"
 import { runSimulation } from "./core/SimulationRunner.ts"
 import type { SimulationReport } from "./core/SimulationTypes.ts"

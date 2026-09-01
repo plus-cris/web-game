@@ -1,5 +1,6 @@
 import { createRngState } from "./rng/RngState.ts"
 import type { RngState } from "./rng/RngState.ts"
+import type { CharacterInnateProfile } from "./CharacterProfile.ts"
 import { LIFE_CONFIG } from "../data/life.ts"
 import type { LifeConfig } from "../systems/life/life.types.ts"
 
@@ -65,6 +66,11 @@ export interface LifeState {
 export interface CharacterState {
   id: string
   age: number
+  /**
+   * 先天命格（v0.6 必填）：投胎一次生成、终身不变。
+   * 事件条件（如 attribute.at_least）从这里读取原始属性。
+   */
+  innate: CharacterInnateProfile
   cultivation: CultivationState
   life: LifeState
 }
@@ -96,7 +102,21 @@ export interface GameState {
   flags: GameFlags
 }
 
-export function createInitialState(seed: number, life: LifeConfig = LIFE_CONFIG): GameState {
+/**
+ * createInitialState 的参数对象（v0.6）：先天资料必填——
+ * 没有 innate 的 GameState 不完整，禁止 optional / 默认值绕过。
+ */
+export interface InitialStateOptions {
+  /** 人生 RNG 的种子（投胎消耗后的状态也经此处传入） */
+  seed: number
+  /** 先天命格：由投胎系统生成或测试 fixture 提供 */
+  innate: CharacterInnateProfile
+  /** 提供时覆盖默认生命内容表（测试注入小寿命加速终局） */
+  life?: LifeConfig
+}
+
+export function createInitialState(options: InitialStateOptions): GameState {
+  const { seed, innate, life = LIFE_CONFIG } = options
   if (!Number.isInteger(life.lifespan) || life.lifespan <= 0) {
     throw new RangeError(`lifespan 必须为正有限整数，收到 ${life.lifespan}`)
   }
@@ -105,6 +125,7 @@ export function createInitialState(seed: number, life: LifeConfig = LIFE_CONFIG)
     player: {
       id: "player",
       age: 0,
+      innate,
       cultivation: { stage: "fanren", phase: null, exp: 0 },
       life: {
         status: "alive",

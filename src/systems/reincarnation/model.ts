@@ -1,54 +1,32 @@
-export type Element = "WOOD" | "FIRE" | "EARTH" | "METAL" | "WATER"
+/**
+ * 兼容 re-export：人物先天类型的真实定义源自 v0.6 起上移至
+ * engine/CharacterProfile.ts（GameState 长期持有，依赖方向
+ * systems → engine）。本文件保留旧 import 路径，避免重复定义漂移。
+ */
+export type {
+  Affinity,
+  Bazi,
+  CharacterAttributeKey,
+  CharacterAttributes,
+  CharacterInnateProfile,
+  DayPillarTier,
+  EarthlyBranch,
+  Element,
+  HeavenlyStem,
+  InnateTalent,
+  Pillar,
+} from "../../engine/CharacterProfile.ts"
 
-export type HeavenlyStem = "甲" | "乙" | "丙" | "丁" | "戊" | "己" | "庚" | "辛" | "壬" | "癸"
+import type {
+  CharacterInnateProfile,
+  InnateTalent,
+} from "../../engine/CharacterProfile.ts"
 
-export type EarthlyBranch = "子" | "丑" | "寅" | "卯" | "辰" | "巳" | "午" | "未" | "申" | "酉" | "戌" | "亥"
+/** 投胎系统的生成结果：即先天资料的完整快照 */
+export type ReincarnationResult = CharacterInnateProfile
 
-export interface Pillar {
-  stem: HeavenlyStem
-  branch: EarthlyBranch
-}
-
-export type DayPillarTier = 1 | 2 | 3 | 4 | 5
-
-export interface Bazi {
-  year: Pillar
-  month: Pillar
-  day: Pillar
-  hour: Pillar
-}
-
-export interface Affinity {
-  wood: number
-  fire: number
-  earth: number
-  metal: number
-  water: number
-}
-
-export type InnateTalent =
-  | { rarity: "NONE" }
-  | { rarity: "SR" | "SSR"; element: Element }
-
+/** 投胎内部评估中间量（不进入 GameState，留在 system 层） */
 export interface InnateTalentEvaluation {
   sameElementCount: number
   innateTalent: InnateTalent
-}
-
-export interface CharacterAttributes {
-  constitution: number
-  intelligence: number
-  willpower: number
-  charisma: number
-  luck: number
-}
-
-export interface ReincarnationResult {
-  bazi: Bazi
-  dayTier: DayPillarTier
-  mainRootElement: Element
-  affinity: Affinity
-  sameElementCount: number
-  innateTalent: InnateTalent
-  attributes: CharacterAttributes
 }

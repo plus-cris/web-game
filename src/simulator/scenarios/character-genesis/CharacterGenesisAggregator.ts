@@ -1,5 +1,5 @@
 import { ATTRIBUTE_KEYS, ELEMENTS } from "../../../data/reincarnation.ts"
-import type { Element } from "../../../systems/reincarnation/model.ts"
+import type { Element } from "../../../engine/CharacterProfile.ts"
 import type { SimulationAggregator } from "../../core/SimulationTypes.ts"
 import { addNumericValue, createNumericSummary } from "../../stats/NumericSummary.ts"
 import {
