@@ -5,6 +5,7 @@
 ## 1. 项目定位
 
 - 纯前端、单机、文字 Roguelike，修仙题材。
+- 类似《人生重开模拟器》的事件驱动型
 - 零后端、零网络请求：禁止 fetch / XMLHttpRequest / WebSocket；数据本地存储（localStorage + JSON 导入导出）。
 - 桌面浏览器优先，键鼠操作，单局死亡重开（Roguelike 局内进程，死亡即清档重开）。
 
@@ -85,12 +86,3 @@ src/
 - Conventional Commits：`feat` / `fix` / `docs` / `chore` / `test` / `refactor`，描述用中文，如 `feat: 增加炼气期突破判定`。
 - 一次提交只做一件事；不相关的改动拆开提交。
 - 提交前本地验证：`vitest run` + `tsc --noEmit` 全绿。
-
-## 8. 待定决策登记
-
-以下事项尚未拍板，未经用户确认不得擅自动工或引入相关依赖：
-
-- [ ] UI 视觉风格：终端复古 vs 水墨卷轴
-- [ ] 地图模式：网格探索 vs 抽象节点图
-- [ ] 跨局成长（meta progression）是否需要
-- [ ] 状态管理方案（zustand / context / 自研事件桥）
