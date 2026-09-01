@@ -7,8 +7,11 @@ import type { DomainEvent } from "./DomainEvent.ts"
  * 约定（v0.1，1 tick = 1 year）：time.advanced 同时推进 age，
  * 增量 = to - from。时间粒度细化时需要独立的 AgeIncreased 事件。
  *
- * 纯事实记录类事件（life_event.triggered / command.rejected）
- * 不修改状态，直接返回原引用。
+ * life_event.triggered 同时维护 eventHistory（count + lastTriggeredAt），
+ * 是历史的唯一写入点——Scheduler / Resolver 均不得直接改动历史。
+ * cultivation.gained 只累加 cultivation.exp；phase/stage 晋升事件只更新
+ * cultivation 的 stage/phase——exp 是累计值，突破后完整保留。
+ * command.rejected 为纯事实记录，不修改状态。
  */
 export function applyEvent(state: GameState, event: DomainEvent): GameState {
   switch (event.type) {
@@ -26,11 +29,66 @@ export function applyEvent(state: GameState, event: DomainEvent): GameState {
         ...state,
         player: {
           ...state.player,
-          cultivation: state.player.cultivation + event.amount,
+          cultivation: {
+            ...state.player.cultivation,
+            exp: state.player.cultivation.exp + event.amount,
+          },
         },
       }
-    case "life_event.triggered":
+    case "cultivation.phase_advanced":
+      return {
+        ...state,
+        player: {
+          ...state.player,
+          cultivation: {
+            ...state.player.cultivation,
+            stage: event.stage,
+            phase: event.toPhase,
+          },
+        },
+      }
+    case "cultivation.stage_advanced":
+      return {
+        ...state,
+        player: {
+          ...state.player,
+          cultivation: {
+            ...state.player.cultivation,
+            stage: event.toStage,
+            phase: event.toPhase,
+          },
+        },
+      }
+    case "cultivation.breakthrough_attempted":
+    case "cultivation.breakthrough_failed":
+      // 尝试与失败是纯事实记录：exp / stage / phase / 时间均不变
+      // （失败时只有 RNG 状态由引擎写回，不走事件通道）
       return state
+    case "life_event.triggered": {
+      const previous = state.eventHistory.occurrences[event.eventId]
+      return {
+        ...state,
+        eventHistory: {
+          occurrences: {
+            ...state.eventHistory.occurrences,
+            [event.eventId]: {
+              count: (previous?.count ?? 0) + 1,
+              lastTriggeredAt: state.time.year,
+            },
+          },
+        },
+      }
+    }
+    case "flag.set":
+      return {
+        ...state,
+        flags: { ...state.flags, [event.key]: true },
+      }
+    case "flag.unset":
+      return {
+        ...state,
+        flags: { ...state.flags, [event.key]: false },
+      }
     case "command.rejected":
       return state
   }

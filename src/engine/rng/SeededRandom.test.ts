@@ -52,4 +52,22 @@ describe("SeededRandom", () => {
 
     expect(resumed.next()).toBe(continuous.next())
   })
+
+  it("chance(p) 严格等价于 next() < p，且同 seed 确定", () => {
+    const probe = new SeededRandom(123)
+    const expected = Array.from({ length: 100 }, () => probe.next() < 0.3)
+
+    const rng = new SeededRandom(123)
+    const actual = Array.from({ length: 100 }, () => rng.chance(0.3))
+    expect(actual).toEqual(expected)
+  })
+
+  it("chance 的边界：p=0 恒假，p=1 恒真", () => {
+    const never = new SeededRandom(9)
+    const always = new SeededRandom(9)
+    for (let i = 0; i < 100; i++) {
+      expect(never.chance(0)).toBe(false)
+      expect(always.chance(1)).toBe(true)
+    }
+  })
 })

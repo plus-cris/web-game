@@ -2,23 +2,70 @@ import { describe, expect, it } from "vitest"
 import { GameEngine } from "./GameEngine.ts"
 import { createInitialState } from "./GameState.ts"
 import { deepFreeze } from "../testing/deepFreeze.ts"
-import { LIFE_EVENTS } from "../data/life-events.ts"
+import { LIFE_EVENT_POOLS } from "../data/life-events.ts"
 import type { DomainEvent } from "./DomainEvent.ts"
+import type { Effect } from "./effects/Effect.ts"
+import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPoolDefinition.ts"
 
-function initialStateAtAge10(seed: number) {
+function initialStateAtAge10(seed: number, flags: Record<string, boolean> = {}) {
   return {
     ...createInitialState(seed),
     time: { year: 10 },
-    player: { id: "player", age: 10, cultivation: 0 },
+    player: {
+      id: "player",
+      age: 10,
+      cultivation: { stage: "fanren", phase: null, exp: 0 },
+    },
+    flags,
   }
 }
 
-function eventIds(events: readonly DomainEvent[]): string[] {
-  return events.map((event) => event.type)
+function triggeredIds(events: readonly DomainEvent[]): string[] {
+  return events
+    .filter(
+      (event): event is Extract<DomainEvent, { type: "life_event.triggered" }> =>
+        event.type === "life_event.triggered",
+    )
+    .map((event) => event.eventId)
 }
 
+/** 按 time.advanced 切分成每个 tick 的事件段 */
+function splitByTick(events: readonly DomainEvent[]): DomainEvent[][] {
+  const ticks: DomainEvent[][] = []
+  for (const event of events) {
+    if (event.type === "time.advanced") {
+      ticks.push([])
+    } else {
+      ticks[ticks.length - 1]?.push(event)
+    }
+  }
+  return ticks
+}
+
+function effectsOf(eventId: string): readonly Effect[] {
+  // 显式循环而非 flatMap：内容表事件形状异构（可选字段不同）时 flatMap 推断会退化
+  for (const pool of LIFE_EVENT_POOLS) {
+    for (const definition of pool.events) {
+      if (definition.id === eventId) {
+        return definition.effects
+      }
+    }
+  }
+  return []
+}
+
+const ALL_CONTENT_EVENT_IDS = LIFE_EVENT_POOLS.flatMap((pool) =>
+  pool.events.map((definition) => definition.id),
+)
+
+const POOL_ORDER_OF_EVENT = new Map(
+  LIFE_EVENT_POOLS.flatMap((pool) =>
+    pool.events.map((definition) => [definition.id, pool.order] as const),
+  ),
+)
+
 describe("GameEngine.dispatch(time.advance)", () => {
-  it("Test 1：推进一年 ⇒ year +1、age +1", () => {
+  it("推进一年 ⇒ year +1、age +1，事件流以 time.advanced 开头", () => {
     const engine = new GameEngine(initialStateAtAge10(1))
     const { state, events } = engine.dispatch({ type: "time.advance", amount: 1 })
 
@@ -27,37 +74,119 @@ describe("GameEngine.dispatch(time.advance)", () => {
     expect(events[0]).toEqual({ type: "time.advanced", from: 10, to: 11 })
   })
 
-  it("Test 2：时间推进后从满足条件的 LifeEvent 中选出事件", () => {
+  it("同一 tick 内多个 Pool 各自触发事件（默认内容 daily 每年必触发）", () => {
     const engine = new GameEngine(initialStateAtAge10(1))
-    const { events } = engine.dispatch({ type: "time.advance", amount: 1 })
+    const { events } = engine.dispatch({ type: "time.advance", amount: 3 })
 
-    const triggered = events.find((event) => event.type === "life_event.triggered")
-    expect(triggered).toBeDefined()
-    if (triggered?.type === "life_event.triggered") {
-      expect(LIFE_EVENTS.map((definition) => definition.id)).toContain(triggered.eventId)
+    // v0.3 内容：cultivation 池在事件链完成前为空，daily 池无条件事件 ⇒ 每 tick 至少 1 个
+    for (const tick of splitByTick(events)) {
+      const ids = triggeredIds(tick)
+      expect(ids.length).toBeGreaterThanOrEqual(1)
+      for (const id of ids) {
+        expect(ALL_CONTENT_EVENT_IDS).toContain(id)
+      }
     }
   })
 
-  it("Test 3：事件链为 time.advanced → life_event.triggered → cultivation.gained，修为经 applyEvent 生效", () => {
+  it("事件顺序保持真实发生顺序：tick 内按 Pool order 排列，triggered 紧跟其 effects", () => {
     const engine = new GameEngine(initialStateAtAge10(1))
-    const { state, events } = engine.dispatch({ type: "time.advance", amount: 1 })
+    const { events } = engine.dispatch({ type: "time.advance", amount: 3 })
 
-    expect(eventIds(events)).toEqual([
-      "time.advanced",
-      "life_event.triggered",
-      "cultivation.gained",
-    ])
+    for (const tick of splitByTick(events)) {
+      let lastPoolOrder = Number.NEGATIVE_INFINITY
+      let pendingAmounts: number[] = []
 
-    const triggered = events[1]
-    const gained = events[2]
-    if (triggered?.type === "life_event.triggered" && gained?.type === "cultivation.gained") {
-      const definition = LIFE_EVENTS.find((item) => item.id === triggered.eventId)
-      // 修为增量与内容表声明的 Effect 一致
-      expect(gained.amount).toBe(definition?.effects[0]?.type === "cultivation.add"
-        ? (definition.effects[0] as { amount: number }).amount
-        : undefined)
-      expect(state.player.cultivation).toBe(gained.amount)
+      for (const event of tick) {
+        if (event.type === "life_event.triggered") {
+          const order = POOL_ORDER_OF_EVENT.get(event.eventId)
+          expect(order).toBeDefined()
+          if (order !== undefined) {
+            expect(order).toBeGreaterThanOrEqual(lastPoolOrder)
+            lastPoolOrder = order
+          }
+          pendingAmounts = effectsOf(event.eventId)
+            .filter(
+              (effect): effect is Extract<Effect, { type: "cultivation.add" }> =>
+                effect.type === "cultivation.add",
+            )
+            .map((effect) => effect.amount)
+        } else if (event.type === "cultivation.gained") {
+          expect(pendingAmounts.shift()).toBe(event.amount)
+        }
+      }
+      expect(pendingAmounts).toHaveLength(0)
     }
+  })
+
+  it("事件链端到端：同 tick 内 meet → teaches → basic 三连，后续 tick 链头永久退场", () => {
+    const pools: readonly LifeEventPoolDefinition[] = [
+      {
+        id: "fate",
+        order: 10,
+        conditions: [],
+        selection: { draws: 1 },
+        events: [
+          {
+            id: "meet_old_taoist",
+            conditions: [{ type: "age.at_least", value: 10 }],
+            maxOccurrences: 1,
+            weight: 100,
+            effects: [{ type: "flag.set", key: "met_old_taoist" }],
+          },
+        ],
+      },
+      {
+        id: "inheritance",
+        order: 20,
+        conditions: [],
+        selection: { draws: 1 },
+        events: [
+          {
+            id: "old_taoist_teaches_method",
+            conditions: [
+              { type: "event.occurred", eventId: "meet_old_taoist" },
+              { type: "flag.not_exists", key: "has_basic_cultivation_method" },
+            ],
+            maxOccurrences: 1,
+            weight: 100,
+            effects: [
+              { type: "flag.set", key: "has_basic_cultivation_method" },
+              { type: "cultivation.add", amount: 20 },
+            ],
+          },
+        ],
+      },
+      {
+        id: "practice",
+        order: 30,
+        conditions: [],
+        selection: { draws: 1 },
+        events: [
+          {
+            id: "basic_cultivation",
+            conditions: [{ type: "flag.exists", key: "has_basic_cultivation_method" }],
+            weight: 100,
+            effects: [{ type: "cultivation.add", amount: 10 }],
+          },
+        ],
+      },
+    ]
+    const engine = new GameEngine(initialStateAtAge10(5), pools)
+    const { state, events } = engine.dispatch({ type: "time.advance", amount: 2 })
+
+    // tick 1：三个 Pool 依次结算，History / flag 在同一 tick 内向后传递
+    // tick 2：链头两个事件 maxed，只剩常规修炼
+    expect(triggeredIds(events)).toEqual([
+      "meet_old_taoist",
+      "old_taoist_teaches_method",
+      "basic_cultivation",
+      "basic_cultivation",
+    ])
+    expect(state.flags).toEqual({ met_old_taoist: true, has_basic_cultivation_method: true })
+    expect(state.eventHistory.occurrences["meet_old_taoist"]).toEqual({ count: 1, lastTriggeredAt: 11 })
+    expect(state.eventHistory.occurrences["old_taoist_teaches_method"]).toEqual({ count: 1, lastTriggeredAt: 11 })
+    expect(state.eventHistory.occurrences["basic_cultivation"]).toEqual({ count: 2, lastTriggeredAt: 12 })
+    expect(state.player.cultivation.exp).toBe(40)
   })
 
   it("amount 非正整数 ⇒ CommandRejected 且状态不变", () => {
@@ -72,29 +201,27 @@ describe("GameEngine.dispatch(time.advance)", () => {
     }
   })
 
-  it("amount = 3 ⇒ 三个完整单年周期，age/年各 +3", () => {
-    const engine = new GameEngine(initialStateAtAge10(1))
+  it("amount = 3 ⇒ 三个完整单年周期，修为经 applyEvent 生效", () => {
+    // 预置功法 flag：cultivation 池必触发，与 daily 池合计每 tick ≥2
+    const engine = new GameEngine(initialStateAtAge10(1, { has_basic_cultivation_method: true }))
     const { state, events } = engine.dispatch({ type: "time.advance", amount: 3 })
 
     expect(state.time.year).toBe(13)
     expect(state.player.age).toBe(13)
-    // 每年一组 [time.advanced, life_event.triggered, cultivation.gained]
-    expect(eventIds(events)).toEqual([
-      "time.advanced",
-      "life_event.triggered",
-      "cultivation.gained",
-      "time.advanced",
-      "life_event.triggered",
-      "cultivation.gained",
-      "time.advanced",
-      "life_event.triggered",
-      "cultivation.gained",
-    ])
+
+    const ticks = splitByTick(events)
+    expect(ticks).toHaveLength(3)
+    for (const tick of ticks) {
+      expect(triggeredIds(tick).length).toBeGreaterThanOrEqual(2)
+    }
+
     const cultivation = events
-      .filter((event): event is Extract<DomainEvent, { type: "cultivation.gained" }> =>
-        event.type === "cultivation.gained")
+      .filter(
+        (event): event is Extract<DomainEvent, { type: "cultivation.gained" }> =>
+          event.type === "cultivation.gained",
+      )
       .reduce((sum, event) => sum + event.amount, 0)
-    expect(state.player.cultivation).toBe(cultivation)
+    expect(state.player.cultivation.exp).toBe(cultivation)
   })
 
   it("连续 dispatch 时 RNG 状态在 GameState 中延续（第二次结果 ≠ 第一次复现）", () => {
@@ -112,12 +239,45 @@ describe("GameEngine.dispatch(time.advance)", () => {
     expect(second.state.rng.state).not.toBe(first.state.rng.state)
   })
 
-  it("Test 6：传入引擎的初始 GameState 不被 mutation（冻结入参）", () => {
-    const frozen = deepFreeze(initialStateAtAge10(1))
-    const engine = new GameEngine(frozen)
+  it("Test 10：同 initialState + seed + content + commands ⇒ 完全相同的 events 与 final state", () => {
+    const runA = new GameEngine(initialStateAtAge10(7)).dispatch({ type: "time.advance", amount: 5 })
+    const runB = new GameEngine(initialStateAtAge10(7)).dispatch({ type: "time.advance", amount: 5 })
+
+    expect(runA.events).toEqual(runB.events)
+    expect(runA.state).toEqual(runB.state)
+  })
+
+  it("Test 11：传入引擎的 GameState 与 Pool 表不被 mutation（冻结入参，含 history / flags）", () => {
+    const pools: readonly LifeEventPoolDefinition[] = [
+      {
+        id: "solo",
+        order: 10,
+        conditions: [],
+        selection: { draws: 2 },
+        events: [
+          {
+            id: "a",
+            conditions: [],
+            weight: 1,
+            maxOccurrences: 1,
+            effects: [
+              { type: "flag.set", key: "seen" },
+              { type: "cultivation.add", amount: 3 },
+            ],
+          },
+          { id: "b", conditions: [], weight: 1, effects: [] },
+        ],
+      },
+    ]
+    const frozenState = deepFreeze(initialStateAtAge10(1))
+    const frozenPools = deepFreeze(pools)
+
+    const engine = new GameEngine(frozenState, frozenPools)
     expect(() => engine.dispatch({ type: "time.advance", amount: 2 })).not.toThrow()
-    expect(frozen.time.year).toBe(10)
-    expect(frozen.player.age).toBe(10)
-    expect(frozen.player.cultivation).toBe(0)
+    expect(frozenState.time.year).toBe(10)
+    expect(frozenState.player.cultivation.exp).toBe(0)
+    expect(frozenState.eventHistory.occurrences["a"]).toBeUndefined()
+    expect(frozenState.flags["seen"]).toBeUndefined()
+    expect(frozenPools[0]?.events).toHaveLength(2)
   })
 })

@@ -1,60 +1,118 @@
 /**
- * CLI 调试入口：跑一段 10 岁 → 20 岁的人生模拟。
+ * CLI 调试入口：跑一段 10 岁 → 30 岁的人生模拟，按事件池分组输出。
  * console 输出只存在于本文件——引擎层不负责任何 UI 文案。
  *
  * 运行：npm run demo
  */
-import { runSimulation } from "./simulator/SimulationRunner.ts"
+import { runLifeSimulation } from "./simulator/scenarios/life/runLifeSimulation.ts"
 import { createInitialState } from "./engine/GameState.ts"
+import { GameEngine } from "./engine/GameEngine.ts"
+import { LIFE_EVENT_POOLS } from "./data/life-events.ts"
+import type { DomainEvent } from "./engine/DomainEvent.ts"
 
 /** 演示层的文案映射，属于表现层，不进引擎 */
 const EVENT_LABELS: Record<string, string> = {
   basic_cultivation: "潜心修炼",
   cultivation_insight: "偶有所悟",
+  ordinary_day: "平淡的一天",
+  arduous_chore: "杂役磨砺",
+  ancient_encounter: "古迹奇遇",
+  kind_wanderer: "萍水相逢",
+  meet_old_taoist: "云游老道",
+  old_taoist_teaches_method: "老道传法",
 }
 
-function renderYear(age: number, eventId: string, amount: number, total: number): string {
-  return `${age}岁 ${eventId.padEnd(22)}（${EVENT_LABELS[eventId] ?? "未知事件"}）修为 +${amount}，累计 ${total}`
+/** eventId → poolId：表现层从静态内容表反查分组，DomainEvent 流保持纯净 */
+const POOL_OF_EVENT = new Map(
+  LIFE_EVENT_POOLS.flatMap((pool) => pool.events.map((event) => [event.id, pool.id] as const)),
+)
+
+function renderYear(age: number, yearEvents: readonly DomainEvent[]): string[] {
+  const lines = [`${age}岁`]
+  let currentPool = ""
+  let lastEventLine = -1
+
+  for (const event of yearEvents) {
+    if (event.type === "life_event.triggered") {
+      const pool = POOL_OF_EVENT.get(event.eventId) ?? "unknown"
+      if (pool !== currentPool) {
+        lines.push(`[${pool}]`)
+        currentPool = pool
+      }
+      lines.push(`${event.eventId}（${EVENT_LABELS[event.eventId] ?? "未知事件"}）`)
+      lastEventLine = lines.length - 1
+    } else if (event.type === "flag.set") {
+      lines.push(`    flag ${event.key} = true`)
+    } else if (event.type === "flag.unset") {
+      lines.push(`    flag ${event.key} = false`)
+    } else if (event.type === "cultivation.gained" && lastEventLine >= 0) {
+      const line = lines[lastEventLine]
+      if (line !== undefined) {
+        lines[lastEventLine] = `${line} 修为 +${event.amount}`
+      }
+    }
+  }
+  return lines
 }
 
 function main(): void {
   const initialState = {
     ...createInitialState(20260901),
     time: { year: 10 },
-    player: { id: "player", age: 10, cultivation: 0 },
+    player: {
+      id: "player",
+      age: 10,
+      cultivation: { stage: "fanren", phase: null, exp: 0 },
+    },
   }
 
-  const { finalState, events } = runSimulation({ initialState, years: 10 })
+  const { finalState, events } = runLifeSimulation({ initialState, years: 20 })
 
-  let age = initialState.player.age
-  let currentEventId = ""
-  let cultivation = 0
-  const lines: string[] = []
-
+  const years: { age: number; events: DomainEvent[] }[] = []
   for (const event of events) {
-    switch (event.type) {
-      case "time.advanced":
-        age = event.to
-        break
-      case "life_event.triggered":
-        currentEventId = event.eventId
-        break
-      case "cultivation.gained":
-        cultivation += event.amount
-        lines.push(renderYear(age, currentEventId, event.amount, cultivation))
-        break
-      case "command.rejected":
-        lines.push(`!! 指令被拒绝：${event.reason}`)
-        break
+    if (event.type === "time.advanced") {
+      years.push({ age: event.to, events: [] })
+    } else {
+      years[years.length - 1]?.events.push(event)
     }
   }
 
-  for (const line of lines) {
-    console.log(line)
+  const lines: string[] = []
+  for (const year of years) {
+    lines.push(...renderYear(year.age, year.events))
+    lines.push("")
   }
+
+  console.log(lines.join("\n"))
+
+  const history = Object.entries(finalState.eventHistory.occurrences)
+    .sort()
+    .map(([eventId, occurrence]) => `${eventId}×${occurrence.count}@${occurrence.lastTriggeredAt}`)
+  const flags = Object.entries(finalState.flags)
+    .filter(([, value]) => value)
+    .map(([key]) => key)
+
+  const cultivation = finalState.player.cultivation
   console.log(
-    `—— 模拟结束：${finalState.player.age} 岁，修为 ${finalState.player.cultivation}，seed=20260901`,
+    `—— 模拟结束：${finalState.player.age} 岁，${cultivation.stage}${cultivation.phase ? `·${cultivation.phase}` : ""}，修为 ${cultivation.exp}，seed=20260901`,
   )
+  console.log(`—— 事件历史：${history.join("，") || "无"}`)
+  console.log(`—— flags：${flags.join("，") || "无"}`)
+
+  // v0.4：人生模拟结束后，玩家尝试一次手动突破（fanren → lianqi 演示）
+  const engine = new GameEngine(finalState)
+  const breakthrough = engine.dispatch({ type: "cultivation.breakthrough" })
+  for (const event of breakthrough.events) {
+    if (event.type === "cultivation.breakthrough_attempted") {
+      console.log(`—— 突破尝试：${event.fromStage} → ${event.toStage}（exp ${event.exp} / 需 ${event.requiredExp}）`)
+    } else if (event.type === "cultivation.stage_advanced") {
+      console.log(`—— 突破成功：进入 ${event.toStage}${event.toPhase ? `·${event.toPhase}` : ""}`)
+    } else if (event.type === "cultivation.breakthrough_failed") {
+      console.log("—— 突破失败：修为无损，择日再试")
+    } else if (event.type === "command.rejected") {
+      console.log(`—— 突破被拒：${event.reason}`)
+    }
+  }
 }
 
 main()

@@ -4,14 +4,26 @@ import type { DomainEvent } from "./DomainEvent.ts"
 import { applyEvent } from "./applyEvent.ts"
 import { SeededRandom } from "./rng/SeededRandom.ts"
 import { executeTimeSystem } from "../systems/time/TimeSystem.ts"
-import { selectLifeEvent } from "../systems/life-events/LifeEventScheduler.ts"
-import { resolveLifeEvent } from "../systems/life-events/LifeEventResolver.ts"
-import { LIFE_EVENTS } from "../data/life-events.ts"
-import type { LifeEventDefinition } from "../systems/life-events/LifeEventDefinition.ts"
+import { resolveTick } from "../systems/life-events/TickResolver.ts"
+import { LIFE_EVENT_POOLS } from "../data/life-events.ts"
+import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPoolDefinition.ts"
+import { CULTIVATION_CONFIG } from "../data/cultivation.ts"
+import type { CultivationConfig, MajorBreakthroughStrategy } from "../systems/cultivation/cultivation.types.ts"
+import {
+  planBreakthrough,
+  probabilityMajorBreakthrough,
+} from "../systems/cultivation/BreakthroughSystem.ts"
+import { validateCultivationConfig } from "../systems/cultivation/validateCultivationConfig.ts"
 
 export interface DispatchResult {
   state: GameState
   events: DomainEvent[]
+}
+
+/** 修炼子系统注入项：配置必填，判定策略可选（默认配置成功率判定） */
+export interface CultivationRuntimeOptions {
+  config: CultivationConfig
+  strategy?: MajorBreakthroughStrategy
 }
 
 /**
@@ -19,19 +31,34 @@ export interface DispatchResult {
  *
  * 单年周期（amount 次循环，每轮）：
  *   TimeSystem → TimeAdvanced → applyEvent
- *   → Scheduler 选 LifeEvent → Resolver 出 Effect 事件
- *   → 逐个 applyEvent
+ *   → TickResolver 按 order 结算全部 EventPool（sequential resolution）
+ *
+ * 突破命令：BreakthroughSystem 产出事件 → applyEvent 落地。
+ * 达到 exp 阈值不会自动突破，时间系统也不产生修为——突破只由
+ * cultivation.breakthrough 命令驱动。
  *
  * RNG 状态的读写只在 dispatch 首尾发生一次：入口从 state.rng 重建
  * RandomSource，出口把消耗后的状态写回新 GameState（AGENTS.md §3b）。
+ * 被拒绝的命令零消耗：直接原引用返回旧 state。
  */
 export class GameEngine {
   private state: GameState
-  private readonly lifeEvents: readonly LifeEventDefinition[]
+  private readonly pools: readonly LifeEventPoolDefinition[]
+  private readonly cultivationConfig: CultivationConfig
+  private readonly cultivationStrategy: MajorBreakthroughStrategy
+  /** 构造时校验一次并缓存；非法配置下突破命令统一返回 CONFIG_INVALID */
+  private readonly cultivationConfigErrors: readonly string[]
 
-  constructor(initialState: GameState, lifeEvents: readonly LifeEventDefinition[] = LIFE_EVENTS) {
+  constructor(
+    initialState: GameState,
+    pools: readonly LifeEventPoolDefinition[] = LIFE_EVENT_POOLS,
+    cultivation: CultivationRuntimeOptions = { config: CULTIVATION_CONFIG },
+  ) {
     this.state = initialState
-    this.lifeEvents = lifeEvents
+    this.pools = pools
+    this.cultivationConfig = cultivation.config
+    this.cultivationStrategy = cultivation.strategy ?? probabilityMajorBreakthrough
+    this.cultivationConfigErrors = validateCultivationConfig(cultivation.config)
   }
 
   get currentState(): GameState {
@@ -42,6 +69,8 @@ export class GameEngine {
     switch (command.type) {
       case "time.advance":
         return this.advanceTime(command)
+      case "cultivation.breakthrough":
+        return this.breakthrough(command)
     }
   }
 
@@ -69,15 +98,51 @@ export class GameEngine {
         events.push(event)
       }
 
-      const definition = selectLifeEvent(this.lifeEvents, state, rng)
-      if (definition) {
-        for (const event of resolveLifeEvent(state, definition)) {
-          state = applyEvent(state, event)
-          events.push(event)
-        }
+      const tickResult = resolveTick(state, this.pools, rng)
+      state = tickResult.state
+      events.push(...tickResult.events)
+    }
+
+    state = { ...state, rng: { state: rng.getState() } }
+    this.state = state
+    return { state, events }
+  }
+
+  private breakthrough(command: Extract<GameCommand, { type: "cultivation.breakthrough" }>): DispatchResult {
+    if (this.cultivationConfigErrors.length > 0) {
+      return {
+        state: this.state,
+        events: [
+          {
+            type: "command.rejected",
+            command,
+            code: "CULTIVATION_CONFIG_INVALID",
+            reason: `修炼配置非法：${this.cultivationConfigErrors.join("；")}`,
+          },
+        ],
       }
     }
 
+    const rng = new SeededRandom(this.state.rng.state)
+    const events = planBreakthrough({
+      state: this.state,
+      config: this.cultivationConfig,
+      strategy: this.cultivationStrategy,
+      rng,
+      command,
+    })
+
+    // 拒绝路径零消耗 RNG，原引用返回（含 state.rng 完全不动）
+    const first = events[0]
+    if (events.length === 1 && first !== undefined && first.type === "command.rejected") {
+      return { state: this.state, events }
+    }
+
+    let state = this.state
+    for (const event of events) {
+      state = applyEvent(state, event)
+    }
+    // phase 突破写回相同 rng 值（零消耗）；stage 突破写回 strategy 消耗后的状态
     state = { ...state, rng: { state: rng.getState() } }
     this.state = state
     return { state, events }

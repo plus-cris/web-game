@@ -16,5 +16,9 @@ export function resolveEffect(state: GameState, effect: Effect): DomainEvent[] {
           amount: effect.amount,
         },
       ]
+    case "flag.set":
+      return [{ type: "flag.set", key: effect.key }]
+    case "flag.unset":
+      return [{ type: "flag.unset", key: effect.key }]
   }
 }

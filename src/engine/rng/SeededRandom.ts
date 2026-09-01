@@ -26,6 +26,11 @@ export class SeededRandom implements RandomSource {
     return min + Math.floor(this.next() * (max - min + 1))
   }
 
+  /** next() ∈ [0, 1)，因此 p=1 恒真、p=0 恒假，且与加权选择共享同一条确定性序列 */
+  chance(probability: number): boolean {
+    return this.next() < probability
+  }
+
   /** 导出内部状态，供写回 GameState.rng */
   getState(): number {
     return this.state

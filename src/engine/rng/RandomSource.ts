@@ -9,4 +9,6 @@ export interface RandomSource {
   next(): number
   /** 返回 [min, max] 闭区间内的整数 */
   int(min: number, max: number): number
+  /** 以 probability（0~1）的概率返回 true */
+  chance(probability: number): boolean
 }

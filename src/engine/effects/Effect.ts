@@ -7,3 +7,11 @@ export type Effect =
       type: "cultivation.add"
       amount: number
     }
+  | {
+      type: "flag.set"
+      key: string
+    }
+  | {
+      type: "flag.unset"
+      key: string
+    }
