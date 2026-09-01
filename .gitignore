@@ -1,0 +1,19 @@
+.alma-snapshots
+
+# 依赖
+node_modules/
+
+# 构建产物
+dist/
+
+# 测试覆盖率
+coverage/
+
+# 系统文件
+.DS_Store
+
+# 本地环境 / 覆盖文件
+*.local
+
+# 日志
+*.log
