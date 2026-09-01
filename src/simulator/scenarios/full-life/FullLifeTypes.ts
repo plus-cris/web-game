@@ -32,6 +32,20 @@ export interface FullLifeSample {
   phaseBreakthroughs: number
   /** 本局 life_event.triggered 次数（eventId → count） */
   eventCounts: Record<string, number>
+  /** 原始先天智力（未经扰动） */
+  intelligence: number
+  /** 本局 cultivation_insight 触发次数（顿悟） */
+  cultivationInsightCount: number
+}
+
+/** 按原始智力分组的顿悟统计（v0.6） */
+export interface IntelligenceInsightEntry {
+  /** 该智力值的局数 */
+  runs: number
+  /** 该智力值全部局的顿悟总次数 */
+  occurrences: number
+  /** occurrences / runs（finalize 时计算） */
+  averagePerRun: number
 }
 
 export interface FullLifeSimulationResult {
@@ -48,4 +62,10 @@ export interface FullLifeSimulationResult {
   eventTotals: Record<string, number>
   /** 主灵根 × 最终境界交叉；rate 以该主灵根人数为分母 */
   realmByElement: Record<Element, Record<string, CountRate>>
+  /** 原始智力分布（NumericSummary） */
+  intelligence: NumericSummary
+  /** 每局顿悟次数分布（NumericSummary） */
+  cultivationInsightCount: NumericSummary
+  /** 原始智力（十进制字符串键）→ 顿悟分组统计 */
+  insightByIntelligence: Record<string, IntelligenceInsightEntry>
 }

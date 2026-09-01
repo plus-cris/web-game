@@ -261,6 +261,19 @@ export function formatFullLifeReport(
     }
   }
 
+  // v0.6：按原始智力分组的顿悟观察。avg/run 是「每局平均次数」，
+  // 不是「每次机会触发率」——分母是局数不是机会数
+  lines.push("", "Intelligence -> Insight")
+  lines.push(`  ${formatSummaryLine("intelligence", "innate", result.intelligence)}`)
+  const insightEntries = Object.entries(result.insightByIntelligence).sort(
+    (a, b) => Number(a[0]) - Number(b[0]),
+  )
+  for (const [key, entry] of insightEntries) {
+    lines.push(
+      `  ${key}  runs ${entry.runs}  insights ${entry.occurrences}  avg/run ${entry.averagePerRun.toFixed(2)}`,
+    )
+  }
+
   if (timing !== undefined) {
     lines.push("", `Duration: ${timing.durationMs.toFixed(2)} ms`)
     lines.push(`Runs/sec: ${Math.round(timing.runsPerSecond)}`)

@@ -7,6 +7,7 @@ import { FULL_LIFE_DEATH_CAUSES } from "./FullLifeTypes.ts"
 import type {
   FullLifeSample,
   FullLifeSimulationResult,
+  IntelligenceInsightEntry,
 } from "./FullLifeTypes.ts"
 
 function createCountRate(): CountRate {
@@ -37,6 +38,11 @@ function setRate(entry: CountRate, denominator: number): void {
   entry.rate = denominator === 0 ? 0 : entry.count / denominator
 }
 
+/** 智力分组行：add 只累加原始计数，比率推迟到 finalize */
+function createInsightEntry(): IntelligenceInsightEntry {
+  return { runs: 0, occurrences: 0, averagePerRun: 0 }
+}
+
 function createResult(): FullLifeSimulationResult {
   return {
     total: 0,
@@ -50,6 +56,9 @@ function createResult(): FullLifeSimulationResult {
     phaseBreakthroughs: createNumericSummary(),
     eventTotals: {},
     realmByElement: createElementRealmRecord(),
+    intelligence: createNumericSummary(),
+    cultivationInsightCount: createNumericSummary(),
+    insightByIntelligence: {},
   }
 }
 
@@ -67,6 +76,14 @@ export const fullLifeAggregator = {
       state.eventTotals[eventId] = (state.eventTotals[eventId] ?? 0) + count
     }
     bumpRealm(state.realmByElement[sample.mainRootElement], sample.finalRealm)
+    addNumericValue(state.intelligence, sample.intelligence)
+    addNumericValue(state.cultivationInsightCount, sample.cultivationInsightCount)
+    // key 为原始智力的十进制字符串（String(number) 即十进制）
+    const insightKey = String(sample.intelligence)
+    const entry = state.insightByIntelligence[insightKey] ?? createInsightEntry()
+    entry.runs++
+    entry.occurrences += sample.cultivationInsightCount
+    state.insightByIntelligence[insightKey] = entry
   },
   finalize(state) {
     for (const cause of FULL_LIFE_DEATH_CAUSES) {
@@ -84,6 +101,9 @@ export const fullLifeAggregator = {
       for (const entry of Object.values(elementRealms)) {
         setRate(entry, elementTotal)
       }
+    }
+    for (const entry of Object.values(state.insightByIntelligence)) {
+      entry.averagePerRun = entry.runs === 0 ? 0 : entry.occurrences / entry.runs
     }
     return state
   },

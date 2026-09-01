@@ -19,6 +19,8 @@ function sample(overrides: Partial<FullLifeSample> = {}): FullLifeSample {
     stageBreakthroughs: 0,
     phaseBreakthroughs: 0,
     eventCounts: { ordinary_day: 50 },
+    intelligence: 10,
+    cultivationInsightCount: 3,
     ...overrides,
   }
 }
@@ -90,5 +92,59 @@ describe("fullLifeAggregator", () => {
     const result = aggregate([sample({ deathCause: "old_age" })])
 
     expect(result.deathCause.old_age).toEqual({ count: 1, rate: 1 })
+  })
+
+  it("intelligence / cultivationInsightCount 数值摘要聚合正确", () => {
+    const result = aggregate([
+      sample({ intelligence: 8, cultivationInsightCount: 0 }),
+      sample({ intelligence: 12, cultivationInsightCount: 5 }),
+      sample({ intelligence: 12, cultivationInsightCount: 7 }),
+    ])
+
+    expect(result.intelligence).toMatchObject({ count: 3, min: 8, max: 12, average: 32 / 3 })
+    expect(result.cultivationInsightCount).toMatchObject({ count: 3, min: 0, max: 7, average: 4 })
+  })
+
+  it("insightByIntelligence：按原始智力十进制字符串分组，finalize 算比率", () => {
+    const result = aggregate([
+      sample({ intelligence: 10, cultivationInsightCount: 3 }),
+      sample({ intelligence: 10, cultivationInsightCount: 5 }),
+      sample({ intelligence: 12, cultivationInsightCount: 0 }),
+      sample({ intelligence: 9, cultivationInsightCount: 2 }),
+    ])
+
+    expect(result.insightByIntelligence["10"]).toEqual({
+      runs: 2,
+      occurrences: 8,
+      averagePerRun: 4,
+    })
+    expect(result.insightByIntelligence["12"]).toEqual({
+      runs: 1,
+      occurrences: 0,
+      averagePerRun: 0,
+    })
+    expect(result.insightByIntelligence["9"]).toEqual({
+      runs: 1,
+      occurrences: 2,
+      averagePerRun: 2,
+    })
+    // 只包含出现过的智力值，无预置行
+    expect(Object.keys(result.insightByIntelligence).sort()).toEqual(["10", "12", "9"])
+  })
+
+  it("空样本 ⇒ insightByIntelligence 为空表（不产生 NaN）", () => {
+    const result = aggregate([])
+    expect(result.insightByIntelligence).toEqual({})
+  })
+
+  it("结果为纯数据、可 JSON 序列化", () => {
+    const result = aggregate([sample({ intelligence: 10, cultivationInsightCount: 1 })])
+    expect(() => JSON.stringify(result)).not.toThrow()
+    const parsed = JSON.parse(JSON.stringify(result)) as FullLifeSimulationResult
+    expect(parsed.insightByIntelligence["10"]).toEqual({
+      runs: 1,
+      occurrences: 1,
+      averagePerRun: 1,
+    })
   })
 })

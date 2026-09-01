@@ -86,6 +86,10 @@ export const fullLifeScenario: SimulationScenario<FullLifeConfig, FullLifeSample
       stageBreakthroughs: tally.stageBreakthroughs,
       phaseBreakthroughs: tally.phaseBreakthroughs,
       eventCounts: tally.eventCounts,
+      // 原始先天智力：从入局命格读取，未经任何扰动
+      intelligence: innate.attributes.intelligence,
+      // 顿悟次数直接取事件计数（life_event.triggered × cultivation_insight）
+      cultivationInsightCount: tally.eventCounts["cultivation_insight"] ?? 0,
     }
   },
 }

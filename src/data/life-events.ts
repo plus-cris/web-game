@@ -9,6 +9,10 @@ import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPo
  *
  * cultivation_insight 带 cooldown 3，验证冷却机制。
  *
+ * v0.6 cultivation_insight 追加 attribute.at_least（intelligence 10，
+ * 扰动率 0.15），放在 age / 功法 flag 之后：前置确定性条件失败时
+ * 不消耗智力判定 RNG（RNG 消耗模式由数据声明的条件顺序决定）。
+ *
  * v0.5 新增 terminal 池（order 0，全表最高优先级）：
  * 寿命条件放 Pool 层——未寿尽的年份条件短路、零 RNG 消耗；
  * 寿尽年份恰好消耗两次 RNG（triggerChance 的 chance roll + 单候选
@@ -72,6 +76,12 @@ export const LIFE_EVENT_POOLS = [
         conditions: [
           { type: "age.at_least", value: 10 },
           { type: "flag.exists", key: "has_basic_cultivation_method" },
+          {
+            type: "attribute.at_least",
+            attribute: "intelligence",
+            value: 10,
+            disturbanceRate: 0.15,
+          },
         ],
         cooldown: 3,
         weight: 20,

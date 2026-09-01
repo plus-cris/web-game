@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { selectOne, isLifeEventEligible } from "./LifeEventScheduler.ts"
+import type { LifeEventDefinition } from "./LifeEventDefinition.ts"
 import type { LifeEventPoolDefinition } from "./LifeEventPoolDefinition.ts"
 import { createInitialState } from "../../engine/GameState.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
@@ -156,11 +157,12 @@ describe("isLifeEventEligible（maxOccurrences / cooldown）", () => {
 
   it("Test 2：maxOccurrences=1 ⇒ 触发一次后永久退出候选池", () => {
     const event = { id: "meet_old_taoist", conditions: [], weight: 50, effects: [], maxOccurrences: 1 }
-    expect(isLifeEventEligible(stateWithHistory(10, {}), event)).toBe(true)
+    expect(isLifeEventEligible(stateWithHistory(10, {}), event, new StubRng([]))).toBe(true)
     expect(
       isLifeEventEligible(
         stateWithHistory(12, { meet_old_taoist: { count: 1, lastTriggeredAt: 12 } }),
         event,
+        new StubRng([]),
       ),
     ).toBe(false)
     // selectOne 层面同样不可再选中
@@ -183,33 +185,146 @@ describe("isLifeEventEligible（maxOccurrences / cooldown）", () => {
 
   it("Test 3：maxOccurrences=3 ⇒ count 达 3 后不可再触发", () => {
     const event = { id: "sect_mission", conditions: [], weight: 50, effects: [], maxOccurrences: 3 }
-    expect(isLifeEventEligible(stateWithHistory(10, { sect_mission: { count: 2, lastTriggeredAt: 9 } }), event)).toBe(true)
-    expect(isLifeEventEligible(stateWithHistory(10, { sect_mission: { count: 3, lastTriggeredAt: 9 } }), event)).toBe(false)
-    expect(isLifeEventEligible(stateWithHistory(10, { sect_mission: { count: 4, lastTriggeredAt: 9 } }), event)).toBe(false)
+    expect(isLifeEventEligible(stateWithHistory(10, { sect_mission: { count: 2, lastTriggeredAt: 9 } }), event, new StubRng([]))).toBe(true)
+    expect(isLifeEventEligible(stateWithHistory(10, { sect_mission: { count: 3, lastTriggeredAt: 9 } }), event, new StubRng([]))).toBe(false)
+    expect(isLifeEventEligible(stateWithHistory(10, { sect_mission: { count: 4, lastTriggeredAt: 9 } }), event, new StubRng([]))).toBe(false)
   })
 
   it("maxOccurrences<=0 视为内容错误 ⇒ 永不 eligible", () => {
     const event = { id: "broken", conditions: [], weight: 50, effects: [], maxOccurrences: 0 }
-    expect(isLifeEventEligible(stateWithHistory(10, {}), event)).toBe(false)
+    expect(isLifeEventEligible(stateWithHistory(10, {}), event, new StubRng([]))).toBe(false)
     const negative = { ...event, maxOccurrences: -2 }
-    expect(isLifeEventEligible(stateWithHistory(10, {}), negative)).toBe(false)
+    expect(isLifeEventEligible(stateWithHistory(10, {}), negative, new StubRng([]))).toBe(false)
   })
 
   it("Test 4：cooldown=3，year 10 触发 ⇒ 11/12 不 eligible，13 eligible", () => {
     const event = { id: "cultivation_insight", conditions: [], weight: 20, effects: [], cooldown: 3 }
     const history = { cultivation_insight: { count: 1, lastTriggeredAt: 10 } }
-    expect(isLifeEventEligible(stateWithHistory(11, history), event)).toBe(false)
-    expect(isLifeEventEligible(stateWithHistory(12, history), event)).toBe(false)
-    expect(isLifeEventEligible(stateWithHistory(13, history), event)).toBe(true)
-    expect(isLifeEventEligible(stateWithHistory(30, history), event)).toBe(true)
+    expect(isLifeEventEligible(stateWithHistory(11, history), event, new StubRng([]))).toBe(false)
+    expect(isLifeEventEligible(stateWithHistory(12, history), event, new StubRng([]))).toBe(false)
+    expect(isLifeEventEligible(stateWithHistory(13, history), event, new StubRng([]))).toBe(true)
+    expect(isLifeEventEligible(stateWithHistory(30, history), event, new StubRng([]))).toBe(true)
   })
 
   it("cooldown 不限制首次触发；cooldown<=0 等价无冷却", () => {
     const event = { id: "insight", conditions: [], weight: 20, effects: [], cooldown: 3 }
-    expect(isLifeEventEligible(stateWithHistory(10, {}), event)).toBe(true)
+    expect(isLifeEventEligible(stateWithHistory(10, {}), event, new StubRng([]))).toBe(true)
 
     const zeroCooldown = { ...event, cooldown: 0 }
     const recent = { insight: { count: 1, lastTriggeredAt: 10 } }
-    expect(isLifeEventEligible(stateWithHistory(10, recent), zeroCooldown)).toBe(true)
+    expect(isLifeEventEligible(stateWithHistory(10, recent), zeroCooldown, new StubRng([]))).toBe(true)
+  })
+})
+
+describe("Scheduler 层 RNG 消耗契约（v0.6）", () => {
+  /** 带 attribute.at_least 的基准事件：任何进入 conditions 阶段的检查都会烧 RNG */
+  const smartEvent: LifeEventDefinition = {
+    id: "smart_event",
+    conditions: [
+      { type: "attribute.at_least", attribute: "intelligence", value: 5, disturbanceRate: 0.15 },
+    ],
+    weight: 50,
+    effects: [],
+  }
+
+  const randomPool: LifeEventPoolDefinition = {
+    id: "random_pool",
+    order: 10,
+    conditions: [],
+    selection: { draws: 1 },
+    events: [smartEvent],
+  }
+
+  function stateWithHistory(
+    year: number,
+    occurrences: Record<string, { count: number; lastTriggeredAt: number }>,
+  ) {
+    return {
+      ...createInitialState({ seed: 1, innate: createTestInnateProfile() }),
+      time: { year },
+      player: {
+        id: "player",
+        age: 20,
+        innate: createTestInnateProfile(),
+        cultivation: { stage: "fanren", phase: null, exp: 0 },
+        life: { status: "alive" as const, lifespan: 80, death: null },
+      },
+      eventHistory: { occurrences },
+    }
+  }
+
+  it("weight <= 0：不执行随机条件，不消耗 RNG（即使排最前）", () => {
+    const pool: LifeEventPoolDefinition = {
+      ...randomPool,
+      events: [
+        {
+          id: "zero_first",
+          conditions: [
+            { type: "attribute.at_least", attribute: "intelligence", value: 5, disturbanceRate: 0.15 },
+          ],
+          weight: 0,
+          effects: [],
+        },
+        smartEvent,
+      ],
+    }
+    const rng = new StubRng([0.0])
+    // 只有第二个事件进入随机判定（1 次），weightedPick 再消耗 1 次
+    const picked = selectOne(stateWithHistory(20, {}), pool, new Set(), rng)
+    expect(picked?.id).toBe("smart_event")
+    expect(rng.consumed).toBe(2)
+  })
+
+  it("replacement=false 时 excluded 事件：不执行随机条件，不消耗 RNG", () => {
+    const rng = new StubRng([0.0])
+    const picked = selectOne(
+      stateWithHistory(20, {}),
+      randomPool,
+      new Set(["smart_event"]),
+      rng,
+    )
+    expect(picked).toBeNull()
+    expect(rng.consumed).toBe(0)
+  })
+
+  it("maxOccurrences 已满：不执行随机条件，不消耗 RNG", () => {
+    const rng = new StubRng([0.0])
+    const picked = selectOne(
+      stateWithHistory(20, { smart_event: { count: 5, lastTriggeredAt: 19 } }),
+      { ...randomPool, events: [{ ...smartEvent, maxOccurrences: 3 }] },
+      new Set(),
+      rng,
+    )
+    expect(picked).toBeNull()
+    expect(rng.consumed).toBe(0)
+  })
+
+  it("cooldown 未结束：不执行随机条件，不消耗 RNG", () => {
+    const rng = new StubRng([0.0])
+    const picked = selectOne(
+      stateWithHistory(20, { smart_event: { count: 1, lastTriggeredAt: 19 } }),
+      { ...randomPool, events: [{ ...smartEvent, cooldown: 3 }] },
+      new Set(),
+      rng,
+    )
+    expect(picked).toBeNull()
+    expect(rng.consumed).toBe(0)
+  })
+
+  it("随机条件通过后仍按 weight 走 weightedPick（属性不修正权重）", () => {
+    // roll=0.5 ⇒ disturbance=0 ⇒ effective = 原始 intelligence；fixture 默认 10 >= 5 通过
+    const rng = new StubRng([0.5, 0.99])
+    const picked = selectOne(stateWithHistory(20, {}), randomPool, new Set(), rng)
+    expect(picked?.id).toBe("smart_event")
+    // 1 次属性判定 + 1 次 weightedPick
+    expect(rng.consumed).toBe(2)
+  })
+
+  it("候选池为空时 selectOne 不额外消耗 RNG", () => {
+    const rng = new StubRng([])
+    expect(
+      selectOne(stateWithHistory(20, {}), { ...randomPool, events: [] }, new Set(), rng),
+    ).toBeNull()
+    expect(rng.consumed).toBe(0)
   })
 })

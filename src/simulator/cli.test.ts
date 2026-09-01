@@ -121,7 +121,38 @@ describe("Full Life CLI（投胎 → 人生 → 死亡闭环）", () => {
     expect(output).toContain("Breakthroughs & Cultivation")
     expect(output).toContain("Events (total across runs)")
     expect(output).toContain("Realm by Element")
+    expect(output).toContain("Intelligence -> Insight")
     expect(output).toContain("Duration: 25.00 ms")
+  })
+
+  it("Intelligence -> Insight 区段：按智力数值升序、含 avg/run 列", () => {
+    const report = runFullLifeSimulation({ runs: 30, seed: "cli-full-life-test" })
+    const output = formatFullLifeReport(report)
+
+    // 提取区段行：形如 "  <int>  runs N  insights M  avg/run X.XX"
+    // （无 timing 参数时不存在 Duration 锚点，截到文末）
+    const durationAt = output.indexOf("Duration")
+    const section = output.slice(
+      output.indexOf("Intelligence -> Insight"),
+      durationAt === -1 ? undefined : durationAt,
+    )
+    const rowPattern = /^  (\d+)  runs \d+  insights \d+  avg\/run \d+\.\d{2}$/gm
+    const rows = [...section.matchAll(rowPattern)].map((match) => Number(match[1]))
+
+    expect(rows.length).toBeGreaterThan(0)
+    // 升序排列且与报告分组键一致
+    expect(rows).toEqual([...rows].sort((a, b) => a - b))
+    expect(rows.map(String)).toEqual(
+      Object.keys(report.result.insightByIntelligence).sort((a, b) => Number(a) - Number(b)),
+    )
+    // 每行 runs 之和 = 总局数
+    const runsSum = [...section.matchAll(/runs (\d+)/g)].reduce(
+      (sum, match) => sum + Number(match[1]),
+      0,
+    )
+    expect(runsSum).toBe(report.result.total)
+    // 不出现「触发率」语义（每局平均次数 ≠ 每次机会触发率）
+    expect(section).not.toContain("%")
   })
 
   it("同 seed + runs ⇒ 完全相同的 report（确定性闭环）", () => {

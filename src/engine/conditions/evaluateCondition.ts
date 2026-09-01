@@ -1,8 +1,21 @@
 import type { GameState } from "../GameState.ts"
+import type { RandomSource } from "../rng/RandomSource.ts"
+import { evaluateAttributeCheck } from "./attributeCheck.ts"
 import type { Condition } from "./Condition.ts"
 
-/** 条件求值只读取 State，不修改 State。 */
-export function evaluateCondition(condition: Condition, state: GameState): boolean {
+/**
+ * 条件求值只读取 State，不修改 State。
+ *
+ * rng 由调用方注入（GameEngine 在 dispatch 入口恢复 RandomSource 后
+ * 一路传递）：本模块不创建 SeededRandom、不读写 GameState.rng。
+ * 确定性条件（age / life / cultivation / flag / event）零 RNG 消耗；
+ * attribute.at_least 恰好消耗一次 next()。
+ */
+export function evaluateCondition(
+  condition: Condition,
+  state: GameState,
+  rng: RandomSource,
+): boolean {
   switch (condition.type) {
     case "age.at_least":
       return state.player.age >= condition.value
@@ -25,10 +38,25 @@ export function evaluateCondition(condition: Condition, state: GameState): boole
       )
     case "event.not_occurred":
       return (state.eventHistory.occurrences[condition.eventId]?.count ?? 0) === 0
+    case "attribute.at_least":
+      return evaluateAttributeCheck({
+        rawValue: state.player.innate.attributes[condition.attribute],
+        threshold: condition.value,
+        disturbanceRate: condition.disturbanceRate,
+        rng,
+      }).passed
   }
 }
 
-/** 空条件列表视为恒满足（无条件门槛）。 */
-export function evaluateConditions(conditions: readonly Condition[], state: GameState): boolean {
-  return conditions.every((condition) => evaluateCondition(condition, state))
+/**
+ * 空条件列表视为恒满足（无条件门槛）。
+ * 按声明顺序从左到右求值并保持 AND 短路：
+ * 前置确定性条件失败时，后续随机条件不执行、不消耗 RNG。
+ */
+export function evaluateConditions(
+  conditions: readonly Condition[],
+  state: GameState,
+  rng: RandomSource,
+): boolean {
+  return conditions.every((condition) => evaluateCondition(condition, state, rng))
 }

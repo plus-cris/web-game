@@ -50,8 +50,9 @@ export function resolveTick(
   const orderedPools = [...pools].sort((a, b) => a.order - b.order)
 
   pools: for (const pool of orderedPools) {
-    // Pool 条件用「此刻」的 State 判定，而不是 tick 开始时的快照
-    if (!evaluateConditions(pool.conditions, state)) {
+    // Pool 条件用「此刻」的 State 判定，而不是 tick 开始时的快照；
+    // rng 注入：pool conditions 含随机条件时同样走注入流
+    if (!evaluateConditions(pool.conditions, state, rng)) {
       continue
     }
     if (!rng.chance(pool.selection.triggerChance ?? 1)) {

@@ -69,4 +69,15 @@ describe("fullLifeScenario（投胎 → 人生 → 死亡 单局）", () => {
     // 不变式：phase 突破只存在于 lianqi 及以后——有 phase 必先有 stage
     expect(sample.phaseBreakthroughs === 0 || sample.stageBreakthroughs > 0).toBe(true)
   })
+
+  it("v0.6：intelligence 为原始先天智力，顿悟计数 = cultivation_insight 事件计数", () => {
+    const sample: FullLifeSample = fullLifeScenario.run(contextAt(0), { life: { lifespan: 60 } })
+
+    // 智力来自投胎命格（reincarnation 属性为有限正数）
+    expect(Number.isFinite(sample.intelligence)).toBe(true)
+    expect(sample.intelligence).toBeGreaterThan(0)
+    // 与事件计数严格一致（含 0 的情形）
+    expect(sample.cultivationInsightCount).toBe(sample.eventCounts["cultivation_insight"] ?? 0)
+    expect(sample.cultivationInsightCount).toBeGreaterThanOrEqual(0)
+  })
 })
