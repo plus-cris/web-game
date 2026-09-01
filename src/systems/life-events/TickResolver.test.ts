@@ -41,7 +41,7 @@ function stateAt(age: number, exp = 0): GameState {
       id: "player",
       age,
       innate: createTestInnateProfile(),
-      cultivation: { stage: "fanren", phase: null, exp },
+      cultivation: { stage: "凡人", phase: null, exp },
       // 80 岁：普通 tick 用例不触发终局（终局用例单独构造小寿命）
       life: { status: "alive", lifespan: 80, death: null },
     },
@@ -332,23 +332,23 @@ describe("resolveTick", () => {
       id: "follower",
       order: 20,
       conditions: [
-        { type: "event.occurred", eventId: "meet_old_taoist" },
-        { type: "flag.exists", key: "met_old_taoist" },
+        { type: "event.occurred", eventId: "云游老道" },
+        { type: "flag.exists", key: "遇见云游老道" },
       ],
       selection: { draws: 1 },
-      events: [event("old_taoist_teaches_method")],
+      events: [event("老道传法")],
     }
     const pools = [
       pool("first", 10, [
-        event("meet_old_taoist", { effects: [{ type: "flag.set", key: "met_old_taoist" }] }),
+        event("云游老道", { effects: [{ type: "flag.set", key: "遇见云游老道" }] }),
       ]),
       followerPool,
     ]
     const { state, events } = resolveTick(stateAt(10), pools, new StubRng([]))
 
-    expect(triggeredIds(events)).toEqual(["meet_old_taoist", "old_taoist_teaches_method"])
-    expect(state.eventHistory.occurrences["meet_old_taoist"]?.count).toBe(1)
-    expect(state.flags["met_old_taoist"]).toBe(true)
+    expect(triggeredIds(events)).toEqual(["云游老道", "老道传法"])
+    expect(state.eventHistory.occurrences["云游老道"]?.count).toBe(1)
+    expect(state.flags["遇见云游老道"]).toBe(true)
   })
 
   it("Test 13：含 history / flags 的完整链路 deterministic（同 seed 两次完全一致）", () => {
@@ -380,13 +380,13 @@ describe("resolveTick", () => {
 })
 
 describe("resolveTick 终局中断（v0.5 character.died）", () => {
-  /** 与生产 terminal 池同构的测试池：order 0 + 两个生命条件 */
+  /** 与生产 终局 池同构的测试池：order 0 + 两个生命条件 */
   function terminalPool(
     events: readonly LifeEventDefinition[],
     selection: Partial<LifeEventPoolDefinition["selection"]> = {},
   ): LifeEventPoolDefinition {
     return {
-      id: "terminal",
+      id: "终局",
       order: 0,
       conditions: [
         { type: "life.alive" },
@@ -398,11 +398,11 @@ describe("resolveTick 终局中断（v0.5 character.died）", () => {
   }
 
   const oldAgeDeath: LifeEventDefinition = {
-    id: "old_age_death",
+    id: "寿终正寝",
     conditions: [],
     weight: 1,
     maxOccurrences: 1,
-    effects: [{ type: "character.die", cause: "old_age" }],
+    effects: [{ type: "character.die", cause: "寿尽" }],
   }
 
   function stateAtLife(age: number, lifespan: number): GameState {
@@ -423,23 +423,23 @@ describe("resolveTick 终局中断（v0.5 character.died）", () => {
     )
 
     expect(events).toEqual([
-      { type: "life_event.triggered", eventId: "old_age_death" },
-      { type: "character.died", characterId: "player", cause: "old_age", age: 80, atYear: 80 },
+      { type: "life_event.triggered", eventId: "寿终正寝" },
+      { type: "character.died", characterId: "player", cause: "寿尽", age: 80, atYear: 80 },
     ])
     expect(terminated).toBe(true)
     expect(state.player.life.status).toBe("dead")
-    expect(state.player.life.death).toEqual({ cause: "old_age", age: 80, atYear: 80 })
+    expect(state.player.life.death).toEqual({ cause: "寿尽", age: 80, atYear: 80 })
   })
 
-  it("死亡优先于所有其他 Pool，与数组原始顺序无关（terminal 放数组末位）", () => {
+  it("死亡优先于所有其他 Pool，与数组原始顺序无关（终局池放数组末位）", () => {
     const pools = [
-      pool("daily", 30, [event("ordinary_day")]),
-      pool("cultivation", 20, [event("basic_cultivation")]),
+      pool("日常", 30, [event("平淡的一天")]),
+      pool("修炼", 20, [event("潜心修炼")]),
       terminalPool([oldAgeDeath]),
     ]
     const { events, terminated } = resolveTick(stateAtLife(80, 80), pools, new StubRng([0.5, 0.5]))
 
-    expect(triggeredIds(events)).toEqual(["old_age_death"])
+    expect(triggeredIds(events)).toEqual(["寿终正寝"])
     expect(terminated).toBe(true)
   })
 
@@ -447,7 +447,7 @@ describe("resolveTick 终局中断（v0.5 character.died）", () => {
     const deathWithTrailing: LifeEventDefinition = {
       ...oldAgeDeath,
       effects: [
-        { type: "character.die", cause: "old_age" },
+        { type: "character.die", cause: "寿尽" },
         { type: "cultivation.add", amount: 999 },
       ],
     }
@@ -458,8 +458,8 @@ describe("resolveTick 终局中断（v0.5 character.died）", () => {
     )
 
     expect(events).toEqual([
-      { type: "life_event.triggered", eventId: "old_age_death" },
-      { type: "character.died", characterId: "player", cause: "old_age", age: 80, atYear: 80 },
+      { type: "life_event.triggered", eventId: "寿终正寝" },
+      { type: "character.died", characterId: "player", cause: "寿尽", age: 80, atYear: 80 },
     ])
     expect(state.player.cultivation.exp).toBe(0)
   })
@@ -472,7 +472,7 @@ describe("resolveTick 终局中断（v0.5 character.died）", () => {
       rng,
     )
 
-    expect(triggeredIds(events)).toEqual(["old_age_death"])
+    expect(triggeredIds(events)).toEqual(["寿终正寝"])
     expect(rng.consumed).toBe(2) // chance roll + 单次 draw，死亡即止
   })
 
@@ -485,7 +485,7 @@ describe("resolveTick 终局中断（v0.5 character.died）", () => {
         id: "death",
         conditions: [],
         effects: [
-          { type: "character.die", cause: "old_age" },
+          { type: "character.die", cause: "寿尽" },
           { type: "cultivation.add", amount: 999 },
         ],
       }],
@@ -500,7 +500,7 @@ describe("resolveTick 终局中断（v0.5 character.died）", () => {
     expect(result.events).toEqual([
       { type: "life_event.triggered", eventId: "fatal_branch" },
       { type: "life_event.outcome_resolved", eventId: "fatal_branch", outcomeId: "death" },
-      { type: "character.died", characterId: "player", cause: "old_age", age: 20, atYear: 20 },
+      { type: "character.died", characterId: "player", cause: "寿尽", age: 20, atYear: 20 },
     ])
     expect(result.state.eventHistory.occurrences["fatal_branch"]?.count).toBe(1)
     expect(result.state.player.cultivation.exp).toBe(0)
@@ -534,7 +534,7 @@ describe("resolveTick 终局中断（v0.5 character.died）", () => {
     expect(() => resolveTick(frozenState, frozenPools, new StubRng([0.5, 0.5]))).not.toThrow()
     expect(frozenState.player.life.status).toBe("alive")
     expect(frozenState.player.life.death).toBeNull()
-    expect(frozenState.eventHistory.occurrences["old_age_death"]).toBeUndefined()
+    expect(frozenState.eventHistory.occurrences["寿终正寝"]).toBeUndefined()
     expect(frozenPools[0]?.order).toBe(0)
   })
 })

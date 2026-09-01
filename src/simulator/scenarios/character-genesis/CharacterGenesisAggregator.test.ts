@@ -81,7 +81,7 @@ describe("characterGenesisAggregator", () => {
 
   it("Aggregator 不修改冻结的 SimulationSample", () => {
     const sample = deepFreeze<CharacterGenesisSample>({
-      mainRootElement: "WOOD",
+      mainRootElement: "木",
       grade: "SR",
       attributes: {
         constitution: 10,
@@ -99,9 +99,9 @@ describe("characterGenesisAggregator", () => {
     const result = characterGenesisAggregator.finalize(state)
 
     expect(result.total).toBe(1)
-    expect(result.primaryElementDistribution.WOOD).toEqual({ count: 1, rate: 1 })
+    expect(result.primaryElementDistribution.木).toEqual({ count: 1, rate: 1 })
     expect(result.gradeDistribution.SR).toEqual({ count: 1, rate: 1 })
-    expect(result.gradeByElement.WOOD.SR).toEqual({ count: 1, rate: 1 })
+    expect(result.gradeByElement.木.SR).toEqual({ count: 1, rate: 1 })
     expect(result.attributes.constitution).toEqual({
       count: 1,
       sum: 10,
@@ -111,7 +111,7 @@ describe("characterGenesisAggregator", () => {
     })
     expect(result.talents.same_element_sr).toEqual({ count: 1, rate: 1 })
     expect(sample).toEqual({
-      mainRootElement: "WOOD",
+      mainRootElement: "木",
       grade: "SR",
       attributes: {
         constitution: 10,

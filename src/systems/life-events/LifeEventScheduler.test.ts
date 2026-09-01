@@ -35,7 +35,7 @@ function stateAtAge(age: number) {
       id: "player",
       age,
       innate: createTestInnateProfile(),
-      cultivation: { stage: "fanren", phase: null, exp: 0 },
+      cultivation: { stage: "凡人", phase: null, exp: 0 },
       life: { status: "alive" as const, lifespan: 80, death: null },
     },
   }
@@ -48,13 +48,13 @@ const pool: LifeEventPoolDefinition = {
   selection: { draws: 1 },
   events: [
     {
-      id: "basic_cultivation",
+      id: "潜心修炼",
       conditions: [{ type: "age.at_least", value: 10 }],
       weight: 80,
       effects: [{ type: "cultivation.add", amount: 10 }],
     },
     {
-      id: "cultivation_insight",
+      id: "偶有所悟",
       conditions: [{ type: "age.at_least", value: 10 }],
       weight: 20,
       effects: [{ type: "cultivation.add", amount: 20 }],
@@ -83,9 +83,9 @@ describe("selectOne", () => {
 
   it("按 weight 比例选择（80/20 边界两侧）", () => {
     const twoEventPool: LifeEventPoolDefinition = { ...pool, events: pool.events.slice(0, 2) }
-    expect(selectOne(stateAtAge(10), twoEventPool, new Set(), new StubRng([0.79]))?.id).toBe("basic_cultivation")
-    expect(selectOne(stateAtAge(10), twoEventPool, new Set(), new StubRng([0.80]))?.id).toBe("cultivation_insight")
-    expect(selectOne(stateAtAge(10), twoEventPool, new Set(), new StubRng([0.99]))?.id).toBe("cultivation_insight")
+    expect(selectOne(stateAtAge(10), twoEventPool, new Set(), new StubRng([0.79]))?.id).toBe("潜心修炼")
+    expect(selectOne(stateAtAge(10), twoEventPool, new Set(), new StubRng([0.80]))?.id).toBe("偶有所悟")
+    expect(selectOne(stateAtAge(10), twoEventPool, new Set(), new StubRng([0.99]))?.id).toBe("偶有所悟")
   })
 
   it("weight <= 0 的事件永远不会被选中", () => {
@@ -98,13 +98,13 @@ describe("selectOne", () => {
     }
     // 若 zero_weight 参与候选，roll=0.999 会落到它的区间（total=150）
     const picked = selectOne(stateAtAge(10), withZero, new Set(), new StubRng([0.999]))
-    expect(picked?.id).toBe("cultivation_insight")
+    expect(picked?.id).toBe("偶有所悟")
   })
 
   it("replacement=false（默认）时排除 excludedEventIds", () => {
-    // roll=0 若未排除必中 basic；排除后 total=70，落点在 cultivation_insight
-    const picked = selectOne(stateAtAge(10), pool, new Set(["basic_cultivation"]), new StubRng([0.0]))
-    expect(picked?.id).toBe("cultivation_insight")
+    // roll=0 若未排除必中 潜心修炼；排除后 total=70，落点在 偶有所悟
+    const picked = selectOne(stateAtAge(10), pool, new Set(["潜心修炼"]), new StubRng([0.0]))
+    expect(picked?.id).toBe("偶有所悟")
   })
 
   it("replacement=true 时忽略 excludedEventIds", () => {
@@ -112,8 +112,8 @@ describe("selectOne", () => {
       ...pool,
       selection: { draws: 2, replacement: true },
     }
-    const picked = selectOne(stateAtAge(10), replacementPool, new Set(["basic_cultivation"]), new StubRng([0.1]))
-    expect(picked?.id).toBe("basic_cultivation")
+    const picked = selectOne(stateAtAge(10), replacementPool, new Set(["潜心修炼"]), new StubRng([0.1]))
+    expect(picked?.id).toBe("潜心修炼")
   })
 
   it("每次调用只消耗一次随机数（排除表恒定）", () => {
@@ -125,13 +125,13 @@ describe("selectOne", () => {
   it("不修改传入的 GameState 与 Pool（冻结入参，含 history / flags 读取路径）", () => {
     const frozenState = deepFreeze({
       ...stateAtAge(10),
-      eventHistory: { occurrences: { basic_cultivation: { count: 1, lastTriggeredAt: 8 } } },
+      eventHistory: { occurrences: { 潜心修炼: { count: 1, lastTriggeredAt: 8 } } },
       flags: { lucky: true },
     })
     const frozenPool = deepFreeze(pool)
     expect(() => selectOne(frozenState, frozenPool, new Set(), new StubRng([0.5]))).not.toThrow()
     expect(frozenState.player.age).toBe(10)
-    expect(frozenState.eventHistory.occurrences["basic_cultivation"]?.count).toBe(1)
+    expect(frozenState.eventHistory.occurrences["潜心修炼"]?.count).toBe(1)
     expect(frozenPool.events).toHaveLength(3)
   })
 })
@@ -148,7 +148,7 @@ describe("isLifeEventEligible（maxOccurrences / cooldown）", () => {
         id: "player",
         age: 20,
         innate: createTestInnateProfile(),
-        cultivation: { stage: "fanren", phase: null, exp: 0 },
+        cultivation: { stage: "凡人", phase: null, exp: 0 },
         life: { status: "alive" as const, lifespan: 80, death: null },
       },
       eventHistory: { occurrences },
@@ -156,11 +156,11 @@ describe("isLifeEventEligible（maxOccurrences / cooldown）", () => {
   }
 
   it("Test 2：maxOccurrences=1 ⇒ 触发一次后永久退出候选池", () => {
-    const event = { id: "meet_old_taoist", conditions: [], weight: 50, effects: [], maxOccurrences: 1 }
+    const event = { id: "云游老道", conditions: [], weight: 50, effects: [], maxOccurrences: 1 }
     expect(isLifeEventEligible(stateWithHistory(10, {}), event, new StubRng([]))).toBe(true)
     expect(
       isLifeEventEligible(
-        stateWithHistory(12, { meet_old_taoist: { count: 1, lastTriggeredAt: 12 } }),
+        stateWithHistory(12, { 云游老道: { count: 1, lastTriggeredAt: 12 } }),
         event,
         new StubRng([]),
       ),
@@ -175,7 +175,7 @@ describe("isLifeEventEligible（maxOccurrences / cooldown）", () => {
     }
     expect(
       selectOne(
-        stateWithHistory(12, { meet_old_taoist: { count: 1, lastTriggeredAt: 12 } }),
+        stateWithHistory(12, { 云游老道: { count: 1, lastTriggeredAt: 12 } }),
         poolOnce,
         new Set(),
         new StubRng([0.0]),
@@ -198,8 +198,8 @@ describe("isLifeEventEligible（maxOccurrences / cooldown）", () => {
   })
 
   it("Test 4：cooldown=3，year 10 触发 ⇒ 11/12 不 eligible，13 eligible", () => {
-    const event = { id: "cultivation_insight", conditions: [], weight: 20, effects: [], cooldown: 3 }
-    const history = { cultivation_insight: { count: 1, lastTriggeredAt: 10 } }
+    const event = { id: "偶有所悟", conditions: [], weight: 20, effects: [], cooldown: 3 }
+    const history = { 偶有所悟: { count: 1, lastTriggeredAt: 10 } }
     expect(isLifeEventEligible(stateWithHistory(11, history), event, new StubRng([]))).toBe(false)
     expect(isLifeEventEligible(stateWithHistory(12, history), event, new StubRng([]))).toBe(false)
     expect(isLifeEventEligible(stateWithHistory(13, history), event, new StubRng([]))).toBe(true)
@@ -246,7 +246,7 @@ describe("Scheduler 层 RNG 消耗契约（v0.6）", () => {
         id: "player",
         age: 20,
         innate: createTestInnateProfile(),
-        cultivation: { stage: "fanren", phase: null, exp: 0 },
+        cultivation: { stage: "凡人", phase: null, exp: 0 },
         life: { status: "alive" as const, lifespan: 80, death: null },
       },
       eventHistory: { occurrences },

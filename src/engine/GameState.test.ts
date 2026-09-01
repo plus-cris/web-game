@@ -27,11 +27,11 @@ describe("createInitialState（生命状态）", () => {
 
 describe("createInitialState（先天资料）", () => {
   it("innate 必填：创建时显式提供的命格完整落入 player.innate", () => {
-    const innate = createTestInnateProfile({ mainRootElement: "METAL" })
+    const innate = createTestInnateProfile({ mainRootElement: "金" })
     const state = createInitialState({ seed: 7, innate })
 
     expect(state.player.innate).toEqual(innate)
-    expect(state.player.innate.mainRootElement).toBe("METAL")
+    expect(state.player.innate.mainRootElement).toBe("金")
   })
 
   it("提供 innate 的同时可注入短寿命，两者互不干扰", () => {

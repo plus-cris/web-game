@@ -10,33 +10,33 @@ import { getDayPillarTier } from "./bazi.ts"
 
 describe("五行映射", () => {
   it.each([
-    ["甲", "WOOD"],
-    ["乙", "WOOD"],
-    ["丙", "FIRE"],
-    ["丁", "FIRE"],
-    ["戊", "EARTH"],
-    ["己", "EARTH"],
-    ["庚", "METAL"],
-    ["辛", "METAL"],
-    ["壬", "WATER"],
-    ["癸", "WATER"],
+    ["甲", "木"],
+    ["乙", "木"],
+    ["丙", "火"],
+    ["丁", "火"],
+    ["戊", "土"],
+    ["己", "土"],
+    ["庚", "金"],
+    ["辛", "金"],
+    ["壬", "水"],
+    ["癸", "水"],
   ] as const)("天干 %s 映射为 %s", (stem, expected) => {
     expect(getStemElement(stem)).toBe(expected)
   })
 
   it.each([
-    ["子", "WATER"],
-    ["丑", "EARTH"],
-    ["寅", "WOOD"],
-    ["卯", "WOOD"],
-    ["辰", "EARTH"],
-    ["巳", "FIRE"],
-    ["午", "FIRE"],
-    ["未", "EARTH"],
-    ["申", "METAL"],
-    ["酉", "METAL"],
-    ["戌", "EARTH"],
-    ["亥", "WATER"],
+    ["子", "水"],
+    ["丑", "土"],
+    ["寅", "木"],
+    ["卯", "木"],
+    ["辰", "土"],
+    ["巳", "火"],
+    ["午", "火"],
+    ["未", "土"],
+    ["申", "金"],
+    ["酉", "金"],
+    ["戌", "土"],
+    ["亥", "水"],
   ] as const)("地支 %s 映射为 %s", (branch, expected) => {
     expect(getBranchElement(branch)).toBe(expected)
   })
@@ -44,23 +44,23 @@ describe("五行映射", () => {
 
 describe("五行生克", () => {
   it("识别相生方向", () => {
-    expect(generates("WOOD", "FIRE")).toBe(true)
-    expect(generates("WATER", "WOOD")).toBe(true)
-    expect(generates("FIRE", "WOOD")).toBe(false)
+    expect(generates("木", "火")).toBe(true)
+    expect(generates("水", "木")).toBe(true)
+    expect(generates("火", "木")).toBe(false)
   })
 
   it("识别相克方向", () => {
-    expect(controls("WOOD", "EARTH")).toBe(true)
-    expect(controls("METAL", "WOOD")).toBe(true)
-    expect(controls("EARTH", "WOOD")).toBe(false)
+    expect(controls("木", "土")).toBe(true)
+    expect(controls("金", "木")).toBe(true)
+    expect(controls("土", "木")).toBe(false)
   })
 
   it("按 source → target 方向返回五档关系系数", () => {
-    expect(getElementRelationCoefficient("WOOD", "WOOD")).toBe(2)
-    expect(getElementRelationCoefficient("WOOD", "FIRE")).toBe(1)
-    expect(getElementRelationCoefficient("WOOD", "WATER")).toBe(0.5)
-    expect(getElementRelationCoefficient("WOOD", "METAL")).toBe(-0.25)
-    expect(getElementRelationCoefficient("WOOD", "EARTH")).toBe(-0.5)
+    expect(getElementRelationCoefficient("木", "木")).toBe(2)
+    expect(getElementRelationCoefficient("木", "火")).toBe(1)
+    expect(getElementRelationCoefficient("木", "水")).toBe(0.5)
+    expect(getElementRelationCoefficient("木", "金")).toBe(-0.25)
+    expect(getElementRelationCoefficient("木", "土")).toBe(-0.5)
   })
 })
 

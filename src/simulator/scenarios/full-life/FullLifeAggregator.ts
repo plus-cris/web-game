@@ -16,11 +16,11 @@ function createCountRate(): CountRate {
 
 function createElementRealmRecord(): Record<Element, Record<string, CountRate>> {
   return {
-    WOOD: {},
-    FIRE: {},
-    EARTH: {},
-    METAL: {},
-    WATER: {},
+    木: {},
+    火: {},
+    土: {},
+    金: {},
+    水: {},
   }
 }
 
@@ -48,7 +48,7 @@ function createResult(): FullLifeSimulationResult {
     total: 0,
     deathAge: createNumericSummary(),
     deathCause: {
-      old_age: createCountRate(),
+      寿尽: createCountRate(),
     },
     finalRealm: {},
     finalExp: createNumericSummary(),

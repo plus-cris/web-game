@@ -7,26 +7,26 @@ import type {
 
 /** 独立节点常量：避免 noUncheckedIndexedAccess 下的索引访问类型问题 */
 const ROOT_NODE = {
-  id: "fanren:root",
-  stage: "fanren",
+  id: "凡人:根基",
+  stage: "凡人",
   phase: null,
   requiredExp: 100,
-  next: "qi:chuqi",
+  next: "炼气:初期",
   majorBreakthroughRate: 0.9,
 } satisfies CultivationNodeDefinition
 
 const CHUQI_NODE = {
-  id: "qi:chuqi",
-  stage: "qi",
-  phase: "chuqi",
+  id: "炼气:初期",
+  stage: "炼气",
+  phase: "初期",
   requiredExp: 200,
-  next: "qi:zhongqi",
+  next: "炼气:中期",
 } satisfies CultivationNodeDefinition
 
 const APEX_NODE = {
-  id: "qi:zhongqi",
-  stage: "qi",
-  phase: "zhongqi",
+  id: "炼气:中期",
+  stage: "炼气",
+  phase: "中期",
   requiredExp: null,
   next: null,
 } satisfies CultivationNodeDefinition
@@ -34,11 +34,11 @@ const APEX_NODE = {
 /** 最小合法配置：单节点链，用于逐项破坏校验规则 */
 const VALID_CONFIG = {
   stages: [
-    { id: "fanren", name: "凡人", phases: [] },
-    { id: "qi", name: "炼气", phases: ["chuqi", "zhongqi"] },
+    { id: "凡人", name: "凡人", phases: [] },
+    { id: "炼气", name: "炼气", phases: ["初期", "中期"] },
   ],
   nodes: [ROOT_NODE, CHUQI_NODE, APEX_NODE],
-  entryNodeId: "fanren:root",
+  entryNodeId: "凡人:根基",
 } satisfies CultivationConfig
 
 function mutate(patch: Partial<CultivationConfig>): CultivationConfig {
@@ -60,8 +60,8 @@ describe("validateCultivationConfig", () => {
       ...VALID_CONFIG,
       nodes: [
         {
-          id: "fanren:root",
-          stage: "fanren",
+          id: "凡人:根基",
+          stage: "凡人",
           phase: null,
           requiredExp: 100,
           next: "void",
@@ -78,11 +78,11 @@ describe("validateCultivationConfig", () => {
       ...VALID_CONFIG,
       nodes: [
         {
-          id: "fanren:root",
+          id: "凡人:根基",
           stage: "mortal",
           phase: null,
           requiredExp: 100,
-          next: "qi:chuqi",
+          next: "炼气:初期",
           majorBreakthroughRate: 0.9,
         },
         ...VALID_CONFIG.nodes.slice(1),
@@ -96,11 +96,11 @@ describe("validateCultivationConfig", () => {
       ...VALID_CONFIG,
       nodes: [
         {
-          id: "fanren:root",
-          stage: "fanren",
-          phase: "chuqi",
+          id: "凡人:根基",
+          stage: "凡人",
+          phase: "初期",
           requiredExp: 100,
-          next: "qi:chuqi",
+          next: "炼气:初期",
           majorBreakthroughRate: 0.9,
         },
         ...VALID_CONFIG.nodes.slice(1),
@@ -115,15 +115,15 @@ describe("validateCultivationConfig", () => {
       nodes: [
         ...VALID_CONFIG.nodes.slice(0, 2),
         {
-          id: "qi:zhongqi",
-          stage: "qi",
-          phase: "dayuanman",
+          id: "炼气:后期",
+          stage: "炼气",
+          phase: "后期",
           requiredExp: null,
           next: null,
         },
       ],
     })
-    expect(errors.some((e) => e.includes("dayuanman"))).toBe(true)
+    expect(errors.some((e) => e.includes("后期"))).toBe(true)
   })
 
   it("requiredExp 为负数 ⇒ 报错", () => {
@@ -131,11 +131,11 @@ describe("validateCultivationConfig", () => {
       ...VALID_CONFIG,
       nodes: [
         {
-          id: "fanren:root",
-          stage: "fanren",
+          id: "凡人:根基",
+          stage: "凡人",
           phase: null,
           requiredExp: -1,
-          next: "qi:chuqi",
+          next: "炼气:初期",
           majorBreakthroughRate: 0.9,
         },
         ...VALID_CONFIG.nodes.slice(1),
@@ -149,11 +149,11 @@ describe("validateCultivationConfig", () => {
       ...VALID_CONFIG,
       nodes: [
         {
-          id: "fanren:root",
-          stage: "fanren",
+          id: "凡人:根基",
+          stage: "凡人",
           phase: null,
           requiredExp: 100,
-          next: "qi:chuqi",
+          next: "炼气:初期",
           majorBreakthroughRate: 1.5,
         },
         ...VALID_CONFIG.nodes.slice(1),
@@ -165,11 +165,11 @@ describe("validateCultivationConfig", () => {
       ...VALID_CONFIG,
       nodes: [
         {
-          id: "fanren:root",
-          stage: "fanren",
+          id: "凡人:根基",
+          stage: "凡人",
           phase: null,
           requiredExp: 100,
-          next: "qi:chuqi",
+          next: "炼气:初期",
           majorBreakthroughRate: -0.1,
         },
         ...VALID_CONFIG.nodes.slice(1),
@@ -182,7 +182,7 @@ describe("validateCultivationConfig", () => {
     const errors = validateCultivationConfig({
       ...VALID_CONFIG,
       nodes: [
-        { id: "fanren:root", stage: "fanren", phase: null, requiredExp: 100, next: "qi:chuqi" },
+        { id: "凡人:根基", stage: "凡人", phase: null, requiredExp: 100, next: "炼气:初期" },
         ...VALID_CONFIG.nodes.slice(1),
       ],
     })
@@ -198,7 +198,7 @@ describe("validateCultivationConfig", () => {
         APEX_NODE,
       ],
     })
-    expect(errors.some((e) => e.includes("qi:chuqi"))).toBe(true)
+    expect(errors.some((e) => e.includes("炼气:初期"))).toBe(true)
   })
 
   it("节点 id 重复 ⇒ 报错", () => {
@@ -214,19 +214,19 @@ describe("validateCultivationConfig", () => {
       ...VALID_CONFIG,
       nodes: [
         {
-          id: "fanren:root",
-          stage: "fanren",
+          id: "凡人:根基",
+          stage: "凡人",
           phase: null,
           requiredExp: 100,
-          next: "qi:chuqi",
+          next: "炼气:初期",
           majorBreakthroughRate: 0.9,
         },
         {
-          id: "qi:chuqi",
-          stage: "qi",
-          phase: "chuqi",
+          id: "炼气:初期",
+          stage: "炼气",
+          phase: "初期",
           requiredExp: 200,
-          next: "fanren:root",
+          next: "凡人:根基",
         },
       ],
     })

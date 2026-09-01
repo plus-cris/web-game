@@ -51,7 +51,7 @@ describe("createNewGame", () => {
 
     expect(state.time).toEqual({ year: 0 })
     expect(state.player.age).toBe(0)
-    expect(state.player.cultivation).toEqual({ stage: "fanren", phase: null, exp: 0 })
+    expect(state.player.cultivation).toEqual({ stage: "凡人", phase: null, exp: 0 })
     expect(state.player.life.status).toBe("alive")
     expect(state.eventHistory.occurrences).toEqual({})
     expect(state.flags).toEqual({})

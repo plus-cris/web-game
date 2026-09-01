@@ -14,8 +14,8 @@ describe("applyEvent", () => {
     const state = deepFreeze(createInitialState({ seed: 1, innate: createTestInnateProfile() }))
     const event = {
       type: "life_event.outcome_resolved",
-      eventId: "arduous_chore",
-      outcomeId: "endure_training",
+      eventId: "杂役磨砺",
+      outcomeId: "坚持磨炼",
     } as const
 
     expect(applyEvent(state, event)).toBe(state)
@@ -23,7 +23,7 @@ describe("applyEvent", () => {
   })
 
   it("time.advanced 同时推进 year 与 age，不动其他字段", () => {
-    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), time: { year: 10 }, player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "fanren", phase: null, exp: 5 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
+    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), time: { year: 10 }, player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "凡人", phase: null, exp: 5 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
     const next = applyEvent(state, { type: "time.advanced", from: 10, to: 11 })
     expect(next.time.year).toBe(11)
     expect(next.player.age).toBe(11)
@@ -31,7 +31,7 @@ describe("applyEvent", () => {
   })
 
   it("cultivation.gained 累加修为 exp 且不修改传入的 state", () => {
-    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "fanren", phase: null, exp: 15 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
+    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "凡人", phase: null, exp: 15 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
     const next = applyEvent(state, { type: "cultivation.gained", characterId: "player", amount: 10 })
     expect(next.player.cultivation.exp).toBe(25)
     // 输入不被修改：stage / phase / 原对象保持原样
@@ -40,29 +40,29 @@ describe("applyEvent", () => {
   })
 
   it("phase_advanced 只更新 stage/phase，exp 完整保留", () => {
-    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "lianqi", phase: "chuqi", exp: 350 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
+    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "炼气", phase: "初期", exp: 350 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
     const next = applyEvent(state, {
       type: "cultivation.phase_advanced",
       characterId: "player",
-      stage: "lianqi",
-      fromPhase: "chuqi",
-      toPhase: "zhongqi",
+      stage: "炼气",
+      fromPhase: "初期",
+      toPhase: "中期",
       exp: 350,
     })
-    expect(next.player.cultivation).toEqual({ stage: "lianqi", phase: "zhongqi", exp: 350 })
+    expect(next.player.cultivation).toEqual({ stage: "炼气", phase: "中期", exp: 350 })
   })
 
   it("stage_advanced 只更新 stage/phase，exp 完整保留", () => {
-    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "fanren", phase: null, exp: 120 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
+    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "凡人", phase: null, exp: 120 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
     const next = applyEvent(state, {
       type: "cultivation.stage_advanced",
       characterId: "player",
-      fromStage: "fanren",
-      toStage: "lianqi",
-      toPhase: "chuqi",
+      fromStage: "凡人",
+      toStage: "炼气",
+      toPhase: "初期",
       exp: 120,
     })
-    expect(next.player.cultivation).toEqual({ stage: "lianqi", phase: "chuqi", exp: 120 })
+    expect(next.player.cultivation).toEqual({ stage: "炼气", phase: "初期", exp: 120 })
   })
 
   it("breakthrough_attempted / breakthrough_failed 是纯事实记录，返回原引用", () => {
@@ -71,10 +71,10 @@ describe("applyEvent", () => {
       applyEvent(state, {
         type: "cultivation.breakthrough_attempted",
         characterId: "player",
-        fromStage: "fanren",
+        fromStage: "凡人",
         fromPhase: null,
-        toStage: "lianqi",
-        toPhase: "chuqi",
+        toStage: "炼气",
+        toPhase: "初期",
         kind: "stage",
         exp: 100,
         requiredExp: 100,
@@ -84,10 +84,10 @@ describe("applyEvent", () => {
       applyEvent(state, {
         type: "cultivation.breakthrough_failed",
         characterId: "player",
-        fromStage: "fanren",
+        fromStage: "凡人",
         fromPhase: null,
-        toStage: "lianqi",
-        toPhase: "chuqi",
+        toStage: "炼气",
+        toPhase: "初期",
         exp: 100,
       }),
     ).toBe(state)
@@ -95,17 +95,17 @@ describe("applyEvent", () => {
 
   it("Test 1：life_event.triggered 记录历史 count / lastTriggeredAt 并随触发累加", () => {
     const before = stateAtYear(12)
-    const first = applyEvent(before, { type: "life_event.triggered", eventId: "meet_old_taoist" })
-    expect(first.eventHistory.occurrences["meet_old_taoist"]).toEqual({
+    const first = applyEvent(before, { type: "life_event.triggered", eventId: "云游老道" })
+    expect(first.eventHistory.occurrences["云游老道"]).toEqual({
       count: 1,
       lastTriggeredAt: 12,
     })
 
     const second = applyEvent(
       { ...first, time: { year: 15 } },
-      { type: "life_event.triggered", eventId: "meet_old_taoist" },
+      { type: "life_event.triggered", eventId: "云游老道" },
     )
-    expect(second.eventHistory.occurrences["meet_old_taoist"]).toEqual({
+    expect(second.eventHistory.occurrences["云游老道"]).toEqual({
       count: 2,
       lastTriggeredAt: 15,
     })
@@ -123,12 +123,12 @@ describe("applyEvent", () => {
     const next = applyEvent(state, {
       type: "character.died",
       characterId: "player",
-      cause: "old_age",
+      cause: "寿尽",
       age: 26,
       atYear: 26,
     })
     expect(next.player.life.status).toBe("dead")
-    expect(next.player.life.death).toEqual({ cause: "old_age", age: 26, atYear: 26 })
+    expect(next.player.life.death).toEqual({ cause: "寿尽", age: 26, atYear: 26 })
     // 死亡不吞噬其他事实：时间 / 修为 / 历史保持
     expect(next.time.year).toBe(26)
     expect(next.player.cultivation.exp).toBe(0)
@@ -141,7 +141,7 @@ describe("applyEvent", () => {
       applyEvent(state, {
         type: "character.died",
         characterId: "player",
-        cause: "old_age",
+        cause: "寿尽",
         age: 26,
         atYear: 26,
       }),
@@ -180,15 +180,15 @@ describe("applyEvent", () => {
 
   it("immutable：不修改传入的 state（冻结入参，含 eventHistory / flags 路径）", () => {
     const state = deepFreeze(
-      { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), time: { year: 10 }, player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "fanren", phase: null, exp: 0 }, life: { status: "alive" as const, lifespan: 80, death: null } } },
+      { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), time: { year: 10 }, player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "凡人", phase: null, exp: 0 }, life: { status: "alive" as const, lifespan: 80, death: null } } },
     )
     expect(() => applyEvent(state, { type: "time.advanced", from: 10, to: 11 })).not.toThrow()
     expect(() => applyEvent(state, { type: "cultivation.gained", characterId: "player", amount: 10 })).not.toThrow()
     expect(() => applyEvent(state, { type: "life_event.triggered", eventId: "e" })).not.toThrow()
     expect(() => applyEvent(state, { type: "flag.set", key: "k" })).not.toThrow()
     expect(() => applyEvent(state, { type: "flag.unset", key: "k" })).not.toThrow()
-    expect(() => applyEvent(state, { type: "cultivation.phase_advanced", characterId: "player", stage: "lianqi", fromPhase: "chuqi", toPhase: "zhongqi", exp: 0 })).not.toThrow()
-    expect(() => applyEvent(state, { type: "cultivation.stage_advanced", characterId: "player", fromStage: "fanren", toStage: "lianqi", toPhase: "chuqi", exp: 0 })).not.toThrow()
+    expect(() => applyEvent(state, { type: "cultivation.phase_advanced", characterId: "player", stage: "炼气", fromPhase: "初期", toPhase: "中期", exp: 0 })).not.toThrow()
+    expect(() => applyEvent(state, { type: "cultivation.stage_advanced", characterId: "player", fromStage: "凡人", toStage: "炼气", toPhase: "初期", exp: 0 })).not.toThrow()
     expect(state.eventHistory.occurrences["e"]).toBeUndefined()
     expect(state.flags["k"]).toBeUndefined()
   })

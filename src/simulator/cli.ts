@@ -1,6 +1,5 @@
 import { ATTRIBUTE_KEYS, ELEMENTS } from "../data/reincarnation.ts"
-import type { CharacterAttributes, Element } from "../engine/CharacterProfile.ts"
-import type { DeathCause } from "../engine/GameState.ts"
+import type { CharacterAttributes } from "../engine/CharacterProfile.ts"
 import { runSimulation } from "./core/SimulationRunner.ts"
 import type { SimulationReport } from "./core/SimulationTypes.ts"
 import { characterGenesisAggregator } from "./scenarios/character-genesis/CharacterGenesisAggregator.ts"
@@ -24,26 +23,20 @@ const SCENARIO_DEFAULTS = {
 
 export type SimulationScenarioId = keyof typeof SCENARIO_DEFAULTS
 
-const ELEMENT_LABELS = {
-  WOOD: "Wood",
-  FIRE: "Fire",
-  EARTH: "Earth",
-  METAL: "Metal",
-  WATER: "Water",
-} as const satisfies Record<Element, string>
-
+/** 等级缩写是既有体系（NORMAL/SR/SSR），仅做展示大小写转换 */
 const GRADE_LABELS = {
   NORMAL: "Normal",
   SR: "SR",
   SSR: "SSR",
 } as const satisfies Record<CharacterGenesisGrade, string>
 
+/** 属性字段名保持英文 API，文本展示用中文标签 */
 const ATTRIBUTE_LABELS = {
-  constitution: "Constitution",
-  intelligence: "Intelligence",
-  willpower: "Willpower",
-  charisma: "Charisma",
-  luck: "Luck",
+  constitution: "体质",
+  intelligence: "智力",
+  willpower: "意志",
+  charisma: "魅力",
+  luck: "幸运",
 } as const satisfies Record<keyof CharacterAttributes, string>
 
 export interface SimulationCliOptions {
@@ -157,31 +150,31 @@ export function formatCharacterGenesisReport(
   timing?: SimulationTiming,
 ): string {
   const lines = [
-    `Simulation: ${report.scenarioId}`,
-    `Runs: ${report.runs}`,
-    `Seed: ${report.seed}`,
+    `模拟场景: ${report.scenarioId}`,
+    `局数: ${report.runs}`,
+    `种子: ${report.seed}`,
     "",
-    "Primary Element",
+    "主灵根",
   ]
 
   for (const element of ELEMENTS) {
-    lines.push(`${ELEMENT_LABELS[element]}  ${formatCountRate(report.result.primaryElementDistribution[element])}`)
+    lines.push(`${element}  ${formatCountRate(report.result.primaryElementDistribution[element])}`)
   }
 
-  lines.push("", "Spiritual Root")
+  lines.push("", "灵根品级")
   for (const grade of CHARACTER_GENESIS_GRADES) {
     lines.push(`${GRADE_LABELS[grade]}  ${formatCountRate(report.result.gradeDistribution[grade])}`)
   }
 
-  lines.push("", "By Element")
+  lines.push("", "各灵根品级")
   for (const element of ELEMENTS) {
-    lines.push(ELEMENT_LABELS[element])
+    lines.push(element)
     for (const grade of CHARACTER_GENESIS_GRADES) {
       lines.push(`  ${GRADE_LABELS[grade]}  ${formatCountRate(report.result.gradeByElement[element][grade])}`)
     }
   }
 
-  lines.push("", "Attributes")
+  lines.push("", "先天属性")
   for (const key of ATTRIBUTE_KEYS) {
     const summary = report.result.attributes[key]
     lines.push(
@@ -189,20 +182,16 @@ export function formatCharacterGenesisReport(
     )
   }
 
-  lines.push("", "Talents")
+  lines.push("", "先天天赋")
   lines.push(`same_element_sr  ${formatCountRate(report.result.talents.same_element_sr)}`)
   lines.push(`same_element_ssr  ${formatCountRate(report.result.talents.same_element_ssr)}`)
 
   if (timing !== undefined) {
-    lines.push("", `Duration: ${timing.durationMs.toFixed(2)} ms`)
-    lines.push(`Runs/sec: ${Math.round(timing.runsPerSecond)}`)
+    lines.push("", `耗时: ${timing.durationMs.toFixed(2)} ms`)
+    lines.push(`每秒局数: ${Math.round(timing.runsPerSecond)}`)
   }
   return lines.join("\n")
 }
-
-const FULL_LIFE_DEATH_CAUSE_LABELS = {
-  old_age: "Old Age",
-} as const satisfies Record<DeathCause, string>
 
 function formatSummaryLine(label: string, key: string, summary: {
   average: number
@@ -223,29 +212,29 @@ export function formatFullLifeReport(
 ): string {
   const result = report.result
   const lines = [
-    `Simulation: ${report.scenarioId}`,
-    `Runs: ${report.runs}`,
-    `Seed: ${report.seed}`,
+    `模拟场景: ${report.scenarioId}`,
+    `局数: ${report.runs}`,
+    `种子: ${report.seed}`,
     "",
-    "Death",
-    `  age  avg ${result.deathAge.average.toFixed(2)}  min ${result.deathAge.min}  max ${result.deathAge.max}`,
+    "死亡",
+    `  年龄  avg ${result.deathAge.average.toFixed(2)}  min ${result.deathAge.min}  max ${result.deathAge.max}`,
   ]
 
   for (const cause of FULL_LIFE_DEATH_CAUSES) {
-    lines.push(`  ${FULL_LIFE_DEATH_CAUSE_LABELS[cause]}  ${formatCountRate(result.deathCause[cause])}`)
+    lines.push(`  ${cause}  ${formatCountRate(result.deathCause[cause])}`)
   }
 
-  lines.push("", "Final Realm")
+  lines.push("", "最终境界")
   for (const [realm, entry] of sortedCountRateEntries(result.finalRealm)) {
     lines.push(`  ${realm}  ${formatCountRate(entry)}`)
   }
 
-  lines.push("", "Breakthroughs & Cultivation")
-  lines.push(`  ${formatSummaryLine("stage", "per run", result.stageBreakthroughs)}`)
-  lines.push(`  ${formatSummaryLine("phase", "per run", result.phaseBreakthroughs)}`)
-  lines.push(`  ${formatSummaryLine("exp", "final", result.finalExp)}`)
+  lines.push("", "突破与修为")
+  lines.push(`  ${formatSummaryLine("境界突破", "每局", result.stageBreakthroughs)}`)
+  lines.push(`  ${formatSummaryLine("阶段突破", "每局", result.phaseBreakthroughs)}`)
+  lines.push(`  ${formatSummaryLine("修为", "终值", result.finalExp)}`)
 
-  lines.push("", "Events (total across runs)")
+  lines.push("", "人生事件（跨局累计）")
   const eventEntries = Object.entries(result.eventTotals).sort(
     (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
   )
@@ -253,7 +242,7 @@ export function formatFullLifeReport(
     lines.push(`  ${eventId}  ${count}`)
   }
 
-  lines.push("", "Outcomes (total across runs)")
+  lines.push("", "事件结果（跨局累计）")
   const outcomeEntries = Object.entries(result.outcomeTotals).sort(
     (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
   )
@@ -261,9 +250,9 @@ export function formatFullLifeReport(
     lines.push(`  ${outcomeKey}  ${count}`)
   }
 
-  lines.push("", "Realm by Element")
+  lines.push("", "各灵根最终境界")
   for (const element of ELEMENTS) {
-    lines.push(ELEMENT_LABELS[element])
+    lines.push(element)
     for (const [realm, entry] of sortedCountRateEntries(result.realmByElement[element])) {
       lines.push(`  ${realm}  ${formatCountRate(entry)}`)
     }
@@ -271,20 +260,20 @@ export function formatFullLifeReport(
 
   // v0.6：按原始智力分组的顿悟观察。avg/run 是「每局平均次数」，
   // 不是「每次机会触发率」——分母是局数不是机会数
-  lines.push("", "Intelligence -> Insight")
-  lines.push(`  ${formatSummaryLine("intelligence", "innate", result.intelligence)}`)
+  lines.push("", "智力与顿悟")
+  lines.push(`  ${formatSummaryLine("智力", "先天", result.intelligence)}`)
   const insightEntries = Object.entries(result.insightByIntelligence).sort(
     (a, b) => Number(a[0]) - Number(b[0]),
   )
   for (const [key, entry] of insightEntries) {
     lines.push(
-      `  ${key}  runs ${entry.runs}  insights ${entry.occurrences}  avg/run ${entry.averagePerRun.toFixed(2)}`,
+      `  ${key}  局数 ${entry.runs}  顿悟 ${entry.occurrences}  每局平均 ${entry.averagePerRun.toFixed(2)}`,
     )
   }
 
   if (timing !== undefined) {
-    lines.push("", `Duration: ${timing.durationMs.toFixed(2)} ms`)
-    lines.push(`Runs/sec: ${Math.round(timing.runsPerSecond)}`)
+    lines.push("", `耗时: ${timing.durationMs.toFixed(2)} ms`)
+    lines.push(`每秒局数: ${Math.round(timing.runsPerSecond)}`)
   }
   return lines.join("\n")
 }

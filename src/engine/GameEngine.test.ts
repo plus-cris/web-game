@@ -16,7 +16,7 @@ function initialStateAtAge10(seed: number, flags: Record<string, boolean> = {}) 
       id: "player",
       age: 10,
       innate: createTestInnateProfile(),
-      cultivation: { stage: "fanren", phase: null, exp: 0 },
+      cultivation: { stage: "凡人", phase: null, exp: 0 },
       // 默认内容表 lifespan 80：普通用例不触发终局（终局用例单独注入小寿命）
       life: { status: "alive" as const, lifespan: 80, death: null },
     },
@@ -131,11 +131,11 @@ describe("GameEngine.dispatch(time.advance)", () => {
         selection: { draws: 1 },
         events: [
           {
-            id: "meet_old_taoist",
+            id: "云游老道",
             conditions: [{ type: "age.at_least", value: 10 }],
             maxOccurrences: 1,
             weight: 100,
-            effects: [{ type: "flag.set", key: "met_old_taoist" }],
+            effects: [{ type: "flag.set", key: "遇见云游老道" }],
           },
         ],
       },
@@ -146,15 +146,15 @@ describe("GameEngine.dispatch(time.advance)", () => {
         selection: { draws: 1 },
         events: [
           {
-            id: "old_taoist_teaches_method",
+            id: "老道传法",
             conditions: [
-              { type: "event.occurred", eventId: "meet_old_taoist" },
-              { type: "flag.not_exists", key: "has_basic_cultivation_method" },
+              { type: "event.occurred", eventId: "云游老道" },
+              { type: "flag.not_exists", key: "掌握基础修炼法" },
             ],
             maxOccurrences: 1,
             weight: 100,
             effects: [
-              { type: "flag.set", key: "has_basic_cultivation_method" },
+              { type: "flag.set", key: "掌握基础修炼法" },
               { type: "cultivation.add", amount: 20 },
             ],
           },
@@ -167,8 +167,8 @@ describe("GameEngine.dispatch(time.advance)", () => {
         selection: { draws: 1 },
         events: [
           {
-            id: "basic_cultivation",
-            conditions: [{ type: "flag.exists", key: "has_basic_cultivation_method" }],
+            id: "潜心修炼",
+            conditions: [{ type: "flag.exists", key: "掌握基础修炼法" }],
             weight: 100,
             effects: [{ type: "cultivation.add", amount: 10 }],
           },
@@ -181,15 +181,15 @@ describe("GameEngine.dispatch(time.advance)", () => {
     // tick 1：三个 Pool 依次结算，History / flag 在同一 tick 内向后传递
     // tick 2：链头两个事件 maxed，只剩常规修炼
     expect(triggeredIds(events)).toEqual([
-      "meet_old_taoist",
-      "old_taoist_teaches_method",
-      "basic_cultivation",
-      "basic_cultivation",
+      "云游老道",
+      "老道传法",
+      "潜心修炼",
+      "潜心修炼",
     ])
-    expect(state.flags).toEqual({ met_old_taoist: true, has_basic_cultivation_method: true })
-    expect(state.eventHistory.occurrences["meet_old_taoist"]).toEqual({ count: 1, lastTriggeredAt: 11 })
-    expect(state.eventHistory.occurrences["old_taoist_teaches_method"]).toEqual({ count: 1, lastTriggeredAt: 11 })
-    expect(state.eventHistory.occurrences["basic_cultivation"]).toEqual({ count: 2, lastTriggeredAt: 12 })
+    expect(state.flags).toEqual({ 遇见云游老道: true, 掌握基础修炼法: true })
+    expect(state.eventHistory.occurrences["云游老道"]).toEqual({ count: 1, lastTriggeredAt: 11 })
+    expect(state.eventHistory.occurrences["老道传法"]).toEqual({ count: 1, lastTriggeredAt: 11 })
+    expect(state.eventHistory.occurrences["潜心修炼"]).toEqual({ count: 2, lastTriggeredAt: 12 })
     expect(state.player.cultivation.exp).toBe(40)
   })
 
@@ -207,7 +207,7 @@ describe("GameEngine.dispatch(time.advance)", () => {
 
   it("amount = 3 ⇒ 三个完整单年周期，修为经 applyEvent 生效", () => {
     // 预置功法 flag：cultivation 池必触发，与 daily 池合计每 tick ≥2
-    const engine = new GameEngine(initialStateAtAge10(1, { has_basic_cultivation_method: true }))
+    const engine = new GameEngine(initialStateAtAge10(1, { 掌握基础修炼法: true }))
     const { state, events } = engine.dispatch({ type: "time.advance", amount: 3 })
 
     expect(state.time.year).toBe(13)

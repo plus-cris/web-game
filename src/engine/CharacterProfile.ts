@@ -9,7 +9,7 @@
  * 全部为纯数据：可 JSON 序列化、structured-clone friendly、无函数。
  */
 
-export type Element = "WOOD" | "FIRE" | "EARTH" | "METAL" | "WATER"
+export type Element = "木" | "火" | "土" | "金" | "水"
 
 export type HeavenlyStem = "甲" | "乙" | "丙" | "丁" | "戊" | "己" | "庚" | "辛" | "壬" | "癸"
 

@@ -235,7 +235,7 @@ describe("resolveLifeEvent 自动 Outcome", () => {
         id: "death",
         conditions: [],
         effects: [
-          { type: "character.die", cause: "old_age" },
+          { type: "character.die", cause: "寿尽" },
           { type: "cultivation.add", amount: 999 },
         ],
       },
@@ -244,7 +244,7 @@ describe("resolveLifeEvent 自动 Outcome", () => {
     expect(result.events).toEqual([
       { type: "life_event.triggered", eventId: "branched" },
       { type: "life_event.outcome_resolved", eventId: "branched", outcomeId: "death" },
-      { type: "character.died", characterId: "player", cause: "old_age", age: 20, atYear: 20 },
+      { type: "character.died", characterId: "player", cause: "寿尽", age: 20, atYear: 20 },
     ])
     expect(result.state.player.life.status).toBe("dead")
     expect(result.state.player.cultivation.exp).toBe(0)

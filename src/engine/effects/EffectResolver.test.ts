@@ -38,11 +38,11 @@ describe("resolveEffect", () => {
       time: { year: 37 },
       player: { ...base.player, age: 37 },
     }
-    expect(resolveEffect(state, { type: "character.die", cause: "old_age" })).toEqual([
+    expect(resolveEffect(state, { type: "character.die", cause: "寿尽" })).toEqual([
       {
         type: "character.died",
         characterId: "player",
-        cause: "old_age",
+        cause: "寿尽",
         age: 37,
         atYear: 37,
       },
@@ -53,7 +53,7 @@ describe("resolveEffect", () => {
     const state = deepFreeze(
       createInitialState({ seed: 1, innate: createTestInnateProfile(), life: { lifespan: 3 } }),
     )
-    expect(() => resolveEffect(state, { type: "character.die", cause: "old_age" })).not.toThrow()
+    expect(() => resolveEffect(state, { type: "character.die", cause: "寿尽" })).not.toThrow()
     expect(state.player.life.status).toBe("alive")
     expect(state.player.life.death).toBeNull()
   })

@@ -27,11 +27,11 @@ function createGradeDistribution(): Record<CharacterGenesisGrade, CountRate> {
 
 function createElementDistribution(): Record<Element, CountRate> {
   return {
-    WOOD: createCountRate(),
-    FIRE: createCountRate(),
-    EARTH: createCountRate(),
-    METAL: createCountRate(),
-    WATER: createCountRate(),
+    木: createCountRate(),
+    火: createCountRate(),
+    土: createCountRate(),
+    金: createCountRate(),
+    水: createCountRate(),
   }
 }
 
@@ -41,11 +41,11 @@ function createResult(): CharacterGenesisSimulationResult {
     primaryElementDistribution: createElementDistribution(),
     gradeDistribution: createGradeDistribution(),
     gradeByElement: {
-      WOOD: createGradeDistribution(),
-      FIRE: createGradeDistribution(),
-      EARTH: createGradeDistribution(),
-      METAL: createGradeDistribution(),
-      WATER: createGradeDistribution(),
+      木: createGradeDistribution(),
+      火: createGradeDistribution(),
+      土: createGradeDistribution(),
+      金: createGradeDistribution(),
+      水: createGradeDistribution(),
     },
     attributes: {
       constitution: createNumericSummary(),

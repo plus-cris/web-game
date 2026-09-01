@@ -8,42 +8,42 @@ import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import type { CultivationConfig } from "../systems/cultivation/cultivation.types.ts"
 
 /**
- * 测试专用双境界配置：fanren（无 phase）→ qi（四 phase）。
+ * 测试专用双境界配置：凡人（无 phase）→ 炼气（四 phase）。
  * 数值与生产表无关，只服务于行为断言。
  */
 const TWO_STAGE_CONFIG = {
   stages: [
-    { id: "fanren", name: "凡人", phases: [] },
-    { id: "qi", name: "炼气", phases: ["chuqi", "zhongqi", "houqi", "dayuanman"] },
+    { id: "凡人", name: "凡人", phases: [] },
+    { id: "炼气", name: "炼气", phases: ["初期", "中期", "后期", "大圆满"] },
   ],
   nodes: [
     {
-      id: "fanren:root",
-      stage: "fanren",
+      id: "凡人:根基",
+      stage: "凡人",
       phase: null,
       requiredExp: 100,
-      next: "qi:chuqi",
+      next: "炼气:初期",
       majorBreakthroughRate: 1,
     },
-    { id: "qi:chuqi", stage: "qi", phase: "chuqi", requiredExp: 100, next: "qi:zhongqi" },
-    { id: "qi:zhongqi", stage: "qi", phase: "zhongqi", requiredExp: 200, next: "qi:houqi" },
-    { id: "qi:houqi", stage: "qi", phase: "houqi", requiredExp: 300, next: "qi:dayuanman" },
-    { id: "qi:dayuanman", stage: "qi", phase: "dayuanman", requiredExp: null, next: null },
+    { id: "炼气:初期", stage: "炼气", phase: "初期", requiredExp: 100, next: "炼气:中期" },
+    { id: "炼气:中期", stage: "炼气", phase: "中期", requiredExp: 200, next: "炼气:后期" },
+    { id: "炼气:后期", stage: "炼气", phase: "后期", requiredExp: 300, next: "炼气:大圆满" },
+    { id: "炼气:大圆满", stage: "炼气", phase: "大圆满", requiredExp: null, next: null },
   ],
-  entryNodeId: "fanren:root",
+  entryNodeId: "凡人:根基",
 } satisfies CultivationConfig
 
-/** 仅改 fanren→qi 的成功率，其余复用 TWO_STAGE_CONFIG */
+/** 仅改 凡人→炼气 的成功率，其余复用 TWO_STAGE_CONFIG */
 function configWithMajorRate(rate: number): CultivationConfig {
   return {
     ...TWO_STAGE_CONFIG,
     nodes: [
       {
-        id: "fanren:root",
-        stage: "fanren",
+        id: "凡人:根基",
+        stage: "凡人",
         phase: null,
         requiredExp: 100,
-        next: "qi:chuqi",
+        next: "炼气:初期",
         majorBreakthroughRate: rate,
       },
       ...TWO_STAGE_CONFIG.nodes.slice(1),
@@ -82,7 +82,7 @@ function rngAfterOneNext(before: number): number {
 
 describe("GameEngine.dispatch(cultivation.breakthrough)", () => {
   it("exp 不足 ⇒ command.rejected(code=CULTIVATION_EXP_INSUFFICIENT)，state 原引用返回且 RNG 不动", () => {
-    const engine = engineAt(stateAtCultivation(1, "fanren", null, 99))
+    const engine = engineAt(stateAtCultivation(1, "凡人", null, 99))
     const beforeRng = engine.currentState.rng.state
     const { state, events } = engine.dispatch({ type: "cultivation.breakthrough" })
 
@@ -98,8 +98,8 @@ describe("GameEngine.dispatch(cultivation.breakthrough)", () => {
     ])
   })
 
-  it("小阶段突破必定成功且不消耗 RNG：qi:chuqi → qi:zhongqi，exp 完整保留", () => {
-    const state = stateAtCultivation(2, "qi", "chuqi", 150)
+  it("小阶段突破必定成功且不消耗 RNG：炼气:初期 → 炼气:中期，exp 完整保留", () => {
+    const state = stateAtCultivation(2, "炼气", "初期", 150)
     const engine = engineAt(state)
     const beforeRng = engine.currentState.rng.state
     const result = engine.dispatch({ type: "cultivation.breakthrough" })
@@ -108,10 +108,10 @@ describe("GameEngine.dispatch(cultivation.breakthrough)", () => {
       {
         type: "cultivation.breakthrough_attempted",
         characterId: "player",
-        fromStage: "qi",
-        fromPhase: "chuqi",
-        toStage: "qi",
-        toPhase: "zhongqi",
+        fromStage: "炼气",
+        fromPhase: "初期",
+        toStage: "炼气",
+        toPhase: "中期",
         kind: "phase",
         exp: 150,
         requiredExp: 100,
@@ -119,34 +119,34 @@ describe("GameEngine.dispatch(cultivation.breakthrough)", () => {
       {
         type: "cultivation.phase_advanced",
         characterId: "player",
-        stage: "qi",
-        fromPhase: "chuqi",
-        toPhase: "zhongqi",
+        stage: "炼气",
+        fromPhase: "初期",
+        toPhase: "中期",
         exp: 150,
       },
     ])
-    expect(result.state.player.cultivation).toEqual({ stage: "qi", phase: "zhongqi", exp: 150 })
+    expect(result.state.player.cultivation).toEqual({ stage: "炼气", phase: "中期", exp: 150 })
     expect(result.state.rng.state).toBe(beforeRng)
   })
 
   it("大境界成功（rate=1）⇒ stage_advanced，进入新境界首 phase，exp 完整保留", () => {
-    const engine = engineAt(stateAtCultivation(3, "fanren", null, 120))
+    const engine = engineAt(stateAtCultivation(3, "凡人", null, 120))
     const { state, events } = engine.dispatch({ type: "cultivation.breakthrough" })
 
     expect(events[0]?.type).toBe("cultivation.breakthrough_attempted")
     expect(events[1]).toEqual({
       type: "cultivation.stage_advanced",
       characterId: "player",
-      fromStage: "fanren",
-      toStage: "qi",
-      toPhase: "chuqi",
+      fromStage: "凡人",
+      toStage: "炼气",
+      toPhase: "初期",
       exp: 120,
     })
-    expect(state.player.cultivation).toEqual({ stage: "qi", phase: "chuqi", exp: 120 })
+    expect(state.player.cultivation).toEqual({ stage: "炼气", phase: "初期", exp: 120 })
   })
 
   it("大境界失败（rate=0）⇒ breakthrough_failed，exp/stage/phase 不变，不推进时间", () => {
-    const engine = engineAt(stateAtCultivation(4, "fanren", null, 120), configWithMajorRate(0))
+    const engine = engineAt(stateAtCultivation(4, "凡人", null, 120), configWithMajorRate(0))
     const before = engine.currentState
     const { state, events } = engine.dispatch({ type: "cultivation.breakthrough" })
 
@@ -154,10 +154,10 @@ describe("GameEngine.dispatch(cultivation.breakthrough)", () => {
       {
         type: "cultivation.breakthrough_attempted",
         characterId: "player",
-        fromStage: "fanren",
+        fromStage: "凡人",
         fromPhase: null,
-        toStage: "qi",
-        toPhase: "chuqi",
+        toStage: "炼气",
+        toPhase: "初期",
         kind: "stage",
         exp: 120,
         requiredExp: 100,
@@ -165,10 +165,10 @@ describe("GameEngine.dispatch(cultivation.breakthrough)", () => {
       {
         type: "cultivation.breakthrough_failed",
         characterId: "player",
-        fromStage: "fanren",
+        fromStage: "凡人",
         fromPhase: null,
-        toStage: "qi",
-        toPhase: "chuqi",
+        toStage: "炼气",
+        toPhase: "初期",
         exp: 120,
       },
     ])
@@ -178,28 +178,28 @@ describe("GameEngine.dispatch(cultivation.breakthrough)", () => {
   })
 
   it("有效大境界尝试恰好消耗一次 RNG（成功与失败路径都只走一次 next）", () => {
-    const beforeRng = stateAtCultivation(5, "fanren", null, 100).rng.state
+    const beforeRng = stateAtCultivation(5, "凡人", null, 100).rng.state
     const expectedAfter = rngAfterOneNext(beforeRng)
 
-    const successEngine = engineAt(stateAtCultivation(5, "fanren", null, 100), configWithMajorRate(1))
+    const successEngine = engineAt(stateAtCultivation(5, "凡人", null, 100), configWithMajorRate(1))
     const success = successEngine.dispatch({ type: "cultivation.breakthrough" })
     expect(success.state.rng.state).toBe(expectedAfter)
 
-    const failEngine = engineAt(stateAtCultivation(5, "fanren", null, 100), configWithMajorRate(0))
+    const failEngine = engineAt(stateAtCultivation(5, "凡人", null, 100), configWithMajorRate(0))
     const failure = failEngine.dispatch({ type: "cultivation.breakthrough" })
     expect(failure.state.rng.state).toBe(expectedAfter)
   })
 
-  it("高 exp 每次也只推进一个节点（qi:chuqi + 巨额 exp ⇒ 一次只到 zhongqi）", () => {
-    const engine = engineAt(stateAtCultivation(6, "qi", "chuqi", 999_999))
+  it("高 exp 每次也只推进一个节点（炼气:初期 + 巨额 exp ⇒ 一次只到 中期）", () => {
+    const engine = engineAt(stateAtCultivation(6, "炼气", "初期", 999_999))
     const { state, events } = engine.dispatch({ type: "cultivation.breakthrough" })
 
     expect(events.filter((event) => event.type === "cultivation.phase_advanced")).toHaveLength(1)
-    expect(state.player.cultivation.phase).toBe("zhongqi")
+    expect(state.player.cultivation.phase).toBe("中期")
   })
 
   it("最高节点拒绝（code=CULTIVATION_APEX_REACHED）且不消耗 RNG", () => {
-    const engine = engineAt(stateAtCultivation(7, "qi", "dayuanman", 999_999))
+    const engine = engineAt(stateAtCultivation(7, "炼气", "大圆满", 999_999))
     const beforeRng = engine.currentState.rng.state
     const { state, events } = engine.dispatch({ type: "cultivation.breakthrough" })
 
@@ -231,8 +231,8 @@ describe("GameEngine.dispatch(cultivation.breakthrough)", () => {
       ...TWO_STAGE_CONFIG,
       nodes: [
         {
-          id: "fanren:root",
-          stage: "fanren",
+          id: "凡人:根基",
+          stage: "凡人",
           phase: null,
           requiredExp: 100,
           next: "lianhua:root", // 指向不存在的节点
@@ -241,7 +241,7 @@ describe("GameEngine.dispatch(cultivation.breakthrough)", () => {
         ...TWO_STAGE_CONFIG.nodes.slice(1),
       ],
     }
-    const engine = engineAt(stateAtCultivation(9, "fanren", null, 100), brokenConfig)
+    const engine = engineAt(stateAtCultivation(9, "凡人", null, 100), brokenConfig)
     const beforeRng = engine.currentState.rng.state
     const { state, events } = engine.dispatch({ type: "cultivation.breakthrough" })
 
@@ -263,12 +263,12 @@ describe("GameEngine.dispatch(cultivation.breakthrough)", () => {
     ] as const
 
     const runA = new GameEngine(
-      stateAtCultivation(20260901, "fanren", null, 100),
+      stateAtCultivation(20260901, "凡人", null, 100),
       [],
       { config: configWithMajorRate(0.5) },
     )
     const runB = new GameEngine(
-      stateAtCultivation(20260901, "fanren", null, 100),
+      stateAtCultivation(20260901, "凡人", null, 100),
       [],
       { config: configWithMajorRate(0.5) },
     )
@@ -282,7 +282,7 @@ describe("GameEngine.dispatch(cultivation.breakthrough)", () => {
   })
 
   it("冻结输入后执行（含大境界 RNG 路径）不发生 mutation", () => {
-    const frozen = deepFreeze(stateAtCultivation(10, "fanren", null, 120))
+    const frozen = deepFreeze(stateAtCultivation(10, "凡人", null, 120))
     const engine = new GameEngine(frozen, [], { config: configWithMajorRate(0.5) })
     expect(() => engine.dispatch({ type: "cultivation.breakthrough" })).not.toThrow()
     expect(frozen.player.cultivation.exp).toBe(120)
@@ -297,7 +297,7 @@ describe("GameEngine.dispatch(cultivation.breakthrough)", () => {
 
     for (let i = 0; i < RUNS; i++) {
       // 每 run 必须换 seed：同 seed 会得到完全相同的判定，频率退化为 0 或 1
-      const engine = engineAt(stateAtCultivation(20_000 + i, "fanren", null, 100), config)
+      const engine = engineAt(stateAtCultivation(20_000 + i, "凡人", null, 100), config)
       const { events } = engine.dispatch({ type: "cultivation.breakthrough" })
       if (events.some((event) => event.type === "cultivation.stage_advanced")) {
         successes++

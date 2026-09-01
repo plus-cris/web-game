@@ -66,36 +66,36 @@ function stateWith(flags: Record<string, boolean>, age: number) {
   }
 }
 
-describe("cultivation_insight 数据链路（v0.6）", () => {
+describe("偶有所悟数据链路（v0.6）", () => {
   it("attribute.at_least 条件位于 age 与功法 flag 之后，参数为 intelligence 10 / 0.15", () => {
-    const event = findEvent("cultivation", "cultivation_insight")
+    const event = findEvent("修炼", "偶有所悟")
     expect(event.conditions).toEqual([
       { type: "age.at_least", value: 10 },
-      { type: "flag.exists", key: "has_basic_cultivation_method" },
+      { type: "flag.exists", key: "掌握基础修炼法" },
       { type: "attribute.at_least", attribute: "intelligence", value: 10, disturbanceRate: 0.15 },
     ])
   })
 
   it("既有数值保持不变：weight 20 / cooldown 3 / cultivation.add 20", () => {
-    const event = findEvent("cultivation", "cultivation_insight")
+    const event = findEvent("修炼", "偶有所悟")
     expect(event.weight).toBe(20)
     expect(event.cooldown).toBe(3)
-    expect(directEffectsOf("cultivation", "cultivation_insight")).toEqual([
+    expect(directEffectsOf("修炼", "偶有所悟")).toEqual([
       { type: "cultivation.add", amount: 20 },
     ])
   })
 
   it("年龄条件不满足 ⇒ 智力判定不执行、零 RNG 消耗（真实数据 + selectOne）", () => {
-    const pool = LIFE_EVENT_POOLS.find((candidate) => candidate.id === "cultivation")
+    const pool = LIFE_EVENT_POOLS.find((candidate) => candidate.id === "修炼")
     const rng = new CountingRng([])
     // age=5：age.at_least(10) 先失败，三条事件都不该走到 attribute 判定
-    const picked = selectOne(stateWith({ has_basic_cultivation_method: true }, 5), pool!, new Set(), rng)
+    const picked = selectOne(stateWith({ 掌握基础修炼法: true }, 5), pool!, new Set(), rng)
     expect(picked).toBeNull()
     expect(rng.nextCalls).toBe(0)
   })
 
   it("功法 flag 不满足 ⇒ 智力判定不执行、零 RNG 消耗", () => {
-    const pool = LIFE_EVENT_POOLS.find((candidate) => candidate.id === "cultivation")
+    const pool = LIFE_EVENT_POOLS.find((candidate) => candidate.id === "修炼")
     const rng = new CountingRng([])
     // age=20 但未获功法：flag.exists 失败先短路，attribute 判定不执行
     const picked = selectOne(stateWith({}, 20), pool!, new Set(), rng)
@@ -104,27 +104,27 @@ describe("cultivation_insight 数据链路（v0.6）", () => {
   })
 
   it("年龄与功法满足 ⇒ 智力判定恰好一次 + weightedPick 一次（roll=0.5 通过）", () => {
-    const pool = LIFE_EVENT_POOLS.find((candidate) => candidate.id === "cultivation")
+    const pool = LIFE_EVENT_POOLS.find((candidate) => candidate.id === "修炼")
     const rng = new CountingRng([0.5, 0.0])
     // fixture intelligence=10，roll=0.5 ⇒ disturbance=0 ⇒ effective 10 >= 10 通过
     const picked = selectOne(
-      stateWith({ has_basic_cultivation_method: true }, 20),
+      stateWith({ 掌握基础修炼法: true }, 20),
       pool!,
       new Set(),
       rng,
     )
     expect(picked).toBeDefined()
-    // basic_cultivation 确定性通过（0 RNG）；insight 属性判定 1 次 + 抽取 1 次
+    // 潜心修炼确定性通过（0 RNG）；偶有所悟属性判定 1 次 + 抽取 1 次
     expect(rng.nextCalls).toBe(2)
   })
 })
 
 describe("v0.7 生产 LifeEvent Outcome 配置", () => {
   it.each([
-    ["daily", "arduous_chore", "constitution", "endure_training", 3, "barely_finish", 1],
-    ["encounter", "ancient_encounter", "luck", "find_inheritance", 45, "find_fragments", 15],
-    ["encounter", "kind_wanderer", "charisma", "receive_guidance", 8, "brief_encounter", 2],
-    ["cultivation", "basic_cultivation", "willpower", "steady_practice", 14, "distracted_practice", 6],
+    ["日常", "杂役磨砺", "constitution", "坚持磨炼", 3, "勉强完成", 1],
+    ["奇遇", "古迹奇遇", "luck", "获得传承", 45, "只得残篇", 15],
+    ["奇遇", "萍水相逢", "charisma", "得到指点", 8, "擦肩而过", 2],
+    ["修炼", "潜心修炼", "willpower", "心无旁骛", 14, "心神不宁", 6],
   ] as const)(
     "%s/%s 使用 %s 属性成功分支与无条件 fallback",
     (poolId, eventId, attribute, successId, successAmount, fallbackId, fallbackAmount) => {
@@ -152,33 +152,33 @@ describe("v0.7 生产 LifeEvent Outcome 配置", () => {
     },
   )
 
-  it("ancient_encounter 与 basic_cultivation 保留既有候选资格和权重", () => {
-    expect(findEvent("encounter", "ancient_encounter")).toMatchObject({
+  it("古迹奇遇与潜心修炼保留既有候选资格和权重", () => {
+    expect(findEvent("奇遇", "古迹奇遇")).toMatchObject({
       conditions: [{ type: "age.at_least", value: 10 }],
       weight: 30,
     })
-    expect(findEvent("cultivation", "basic_cultivation")).toMatchObject({
+    expect(findEvent("修炼", "潜心修炼")).toMatchObject({
       conditions: [
         { type: "age.at_least", value: 10 },
-        { type: "flag.exists", key: "has_basic_cultivation_method" },
+        { type: "flag.exists", key: "掌握基础修炼法" },
       ],
       weight: 80,
     })
   })
 
-  it("其余五条生产事件继续使用直接 effects，cultivation_insight 候选智力判定不迁移", () => {
+  it("其余五条生产事件继续使用直接 effects，偶有所悟候选智力判定不迁移", () => {
     for (const [poolId, eventId] of [
-      ["terminal", "old_age_death"],
-      ["cultivation", "old_taoist_teaches_method"],
-      ["cultivation", "cultivation_insight"],
-      ["daily", "ordinary_day"],
-      ["encounter", "meet_old_taoist"],
+      ["终局", "寿终正寝"],
+      ["修炼", "老道传法"],
+      ["修炼", "偶有所悟"],
+      ["日常", "平淡的一天"],
+      ["奇遇", "云游老道"],
     ] as const) {
       const event = findEvent(poolId, eventId)
       expect(event.effects).toBeDefined()
       expect(event.outcomes).toBeUndefined()
     }
-    expect(findEvent("cultivation", "cultivation_insight").conditions).toContainEqual({
+    expect(findEvent("修炼", "偶有所悟").conditions).toContainEqual({
       type: "attribute.at_least",
       attribute: "intelligence",
       value: 10,

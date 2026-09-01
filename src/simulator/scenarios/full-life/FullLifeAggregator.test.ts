@@ -9,16 +9,16 @@ function contextAt(runIndex: number): SimulationRunContext {
 
 function sample(overrides: Partial<FullLifeSample> = {}): FullLifeSample {
   return {
-    mainRootElement: "WOOD",
+    mainRootElement: "木",
     deathAge: 80,
-    deathCause: "old_age",
-    finalRealm: "fanren",
-    finalStage: "fanren",
+    deathCause: "寿尽",
+    finalRealm: "凡人",
+    finalStage: "凡人",
     finalPhase: null,
     finalExp: 120,
     stageBreakthroughs: 0,
     phaseBreakthroughs: 0,
-    eventCounts: { ordinary_day: 50 },
+    eventCounts: { 平淡的一天: 50 },
     outcomeCounts: {},
     intelligence: 10,
     cultivationInsightCount: 3,
@@ -40,7 +40,7 @@ describe("fullLifeAggregator", () => {
     const result = aggregate([])
 
     expect(result.total).toBe(0)
-    expect(result.deathCause.old_age).toEqual({ count: 0, rate: 0 })
+    expect(result.deathCause.寿尽).toEqual({ count: 0, rate: 0 })
     expect(result.finalRealm).toEqual({})
   })
 
@@ -57,61 +57,61 @@ describe("fullLifeAggregator", () => {
 
   it("finalRealm 动态键计数，rate 以 total 为分母", () => {
     const result = aggregate([
-      sample({ finalRealm: "fanren" }),
-      sample({ finalRealm: "lianqi:chuqi" }),
-      sample({ finalRealm: "fanren" }),
+      sample({ finalRealm: "凡人" }),
+      sample({ finalRealm: "炼气:初期" }),
+      sample({ finalRealm: "凡人" }),
     ])
 
-    expect(result.finalRealm["fanren"]).toEqual({ count: 2, rate: 2 / 3 })
-    expect(result.finalRealm["lianqi:chuqi"]).toEqual({ count: 1, rate: 1 / 3 })
+    expect(result.finalRealm["凡人"]).toEqual({ count: 2, rate: 2 / 3 })
+    expect(result.finalRealm["炼气:初期"]).toEqual({ count: 1, rate: 1 / 3 })
   })
 
   it("eventTotals 跨局累计（不折算 rate）", () => {
     const result = aggregate([
-      sample({ eventCounts: { ordinary_day: 50, basic_cultivation: 10 } }),
-      sample({ eventCounts: { ordinary_day: 30 } }),
+      sample({ eventCounts: { 平淡的一天: 50, 潜心修炼: 10 } }),
+      sample({ eventCounts: { 平淡的一天: 30 } }),
     ])
 
-    expect(result.eventTotals).toEqual({ ordinary_day: 80, basic_cultivation: 10 })
+    expect(result.eventTotals).toEqual({ 平淡的一天: 80, 潜心修炼: 10 })
   })
 
   it("outcomeTotals 按稳定复合键跨局累计（不折算 rate）", () => {
     const result = aggregate([
       sample({ outcomeCounts: {
-        "arduous_chore:endure_training": 12,
-        "kind_wanderer:brief_encounter": 2,
+        "杂役磨砺:坚持磨炼": 12,
+        "萍水相逢:擦肩而过": 2,
       } }),
       sample({ outcomeCounts: {
-        "arduous_chore:endure_training": 8,
-        "arduous_chore:barely_finish": 4,
+        "杂役磨砺:坚持磨炼": 8,
+        "杂役磨砺:勉强完成": 4,
       } }),
     ])
 
     expect(result.outcomeTotals).toEqual({
-      "arduous_chore:endure_training": 20,
-      "kind_wanderer:brief_encounter": 2,
-      "arduous_chore:barely_finish": 4,
+      "杂役磨砺:坚持磨炼": 20,
+      "萍水相逢:擦肩而过": 2,
+      "杂役磨砺:勉强完成": 4,
     })
   })
 
   it("realmByElement 交叉：rate 以该主灵根人数为分母", () => {
     const result = aggregate([
-      sample({ mainRootElement: "WOOD", finalRealm: "fanren" }),
-      sample({ mainRootElement: "WOOD", finalRealm: "lianqi:chuqi" }),
-      sample({ mainRootElement: "FIRE", finalRealm: "fanren" }),
+      sample({ mainRootElement: "木", finalRealm: "凡人" }),
+      sample({ mainRootElement: "木", finalRealm: "炼气:初期" }),
+      sample({ mainRootElement: "火", finalRealm: "凡人" }),
     ])
 
-    expect(result.realmByElement.WOOD["fanren"]).toEqual({ count: 1, rate: 0.5 })
-    expect(result.realmByElement.WOOD["lianqi:chuqi"]).toEqual({ count: 1, rate: 0.5 })
-    expect(result.realmByElement.FIRE["fanren"]).toEqual({ count: 1, rate: 1 })
+    expect(result.realmByElement.木["凡人"]).toEqual({ count: 1, rate: 0.5 })
+    expect(result.realmByElement.木["炼气:初期"]).toEqual({ count: 1, rate: 0.5 })
+    expect(result.realmByElement.火["凡人"]).toEqual({ count: 1, rate: 1 })
     // 未出现的元素组为空表（而非 undefined）
-    expect(result.realmByElement.WATER).toEqual({})
+    expect(result.realmByElement.水).toEqual({})
   })
 
   it("deathCause 全死因行都有（即使某死因零样本）", () => {
-    const result = aggregate([sample({ deathCause: "old_age" })])
+    const result = aggregate([sample({ deathCause: "寿尽" })])
 
-    expect(result.deathCause.old_age).toEqual({ count: 1, rate: 1 })
+    expect(result.deathCause.寿尽).toEqual({ count: 1, rate: 1 })
   })
 
   it("intelligence / cultivationInsightCount 数值摘要聚合正确", () => {

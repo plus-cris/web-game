@@ -16,7 +16,7 @@ import { getBranchElement, getStemElement } from "./elements.ts"
 import type { Bazi, CharacterAttributes, Element } from "./model.ts"
 
 function emptyElementTotals(): Record<Element, number> {
-  return { WOOD: 0, FIRE: 0, EARTH: 0, METAL: 0, WATER: 0 }
+  return { 木: 0, 火: 0, 土: 0, 金: 0, 水: 0 }
 }
 
 class CyclingIntegerRng implements RandomSource {
@@ -39,11 +39,11 @@ class CyclingIntegerRng implements RandomSource {
 
 function monoElementBazi(element: Element): Bazi {
   const pillarByElement = {
-    WOOD: { stem: "甲", branch: "寅" },
-    FIRE: { stem: "丙", branch: "巳" },
-    EARTH: { stem: "戊", branch: "辰" },
-    METAL: { stem: "庚", branch: "申" },
-    WATER: { stem: "壬", branch: "子" },
+    木: { stem: "甲", branch: "寅" },
+    火: { stem: "丙", branch: "巳" },
+    土: { stem: "戊", branch: "辰" },
+    金: { stem: "庚", branch: "申" },
+    水: { stem: "壬", branch: "子" },
   } as const
   const pillar = pillarByElement[element]
   return { year: pillar, month: pillar, day: pillar, hour: pillar }
@@ -70,7 +70,7 @@ describe("投胎规则统计性质", () => {
     for (const branch of EARTHLY_BRANCHES) {
       weights[getBranchElement(branch)] += BRANCH_WEIGHT[branch]
     }
-    expect(weights).toEqual({ WOOD: 2, FIRE: 2, EARTH: 2, METAL: 2, WATER: 2 })
+    expect(weights).toEqual({ 木: 2, 火: 2, 土: 2, 金: 2, 水: 2 })
   })
 
   it("实际批量生成时，主灵根与四柱地支五行均接近各 20%", () => {

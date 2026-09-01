@@ -87,7 +87,7 @@ export const fullLifeScenario: SimulationScenario<FullLifeConfig, FullLifeSample
       mainRootElement: innate.mainRootElement,
       // 固定寿命下循环必以死亡收场；兜底仅服务类型完备
       deathAge: death?.age ?? life.lifespan,
-      deathCause: death?.cause ?? "old_age",
+      deathCause: death?.cause ?? "寿尽",
       finalRealm: realmKey(cultivation.stage, cultivation.phase),
       finalStage: cultivation.stage,
       finalPhase: cultivation.phase,
@@ -98,8 +98,8 @@ export const fullLifeScenario: SimulationScenario<FullLifeConfig, FullLifeSample
       outcomeCounts: tally.outcomeCounts,
       // 原始先天智力：从入局命格读取，未经任何扰动
       intelligence: innate.attributes.intelligence,
-      // 顿悟次数直接取事件计数（life_event.triggered × cultivation_insight）
-      cultivationInsightCount: tally.eventCounts["cultivation_insight"] ?? 0,
+      // 顿悟次数直接取事件计数（life_event.triggered × 偶有所悟）
+      cultivationInsightCount: tally.eventCounts["偶有所悟"] ?? 0,
     }
   },
 }

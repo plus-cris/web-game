@@ -39,11 +39,11 @@ const ALL_WOOD_BAZI: Bazi = {
 describe("人物属性五行修正矩阵", () => {
   it("五行五行均使用指定的五项修正", () => {
     expect(ATTRIBUTE_ELEMENT_MATRIX).toEqual({
-      WOOD: { constitution: 1, intelligence: 0, willpower: -1, charisma: 1, luck: -1 },
-      FIRE: { constitution: -1, intelligence: -1, willpower: 1, charisma: 1, luck: 0 },
-      EARTH: { constitution: 1, intelligence: -1, willpower: 0, charisma: -1, luck: 1 },
-      METAL: { constitution: 0, intelligence: 1, willpower: 1, charisma: -1, luck: -1 },
-      WATER: { constitution: -1, intelligence: 1, willpower: -1, charisma: 0, luck: 1 },
+      木: { constitution: 1, intelligence: 0, willpower: -1, charisma: 1, luck: -1 },
+      火: { constitution: -1, intelligence: -1, willpower: 1, charisma: 1, luck: 0 },
+      土: { constitution: 1, intelligence: -1, willpower: 0, charisma: -1, luck: 1 },
+      金: { constitution: 0, intelligence: 1, willpower: 1, charisma: -1, luck: -1 },
+      水: { constitution: -1, intelligence: 1, willpower: -1, charisma: 0, luck: 1 },
     })
   })
 

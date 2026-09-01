@@ -16,7 +16,7 @@ export interface FullLifeConfig {
  * 死因全集（运行时枚举）。当前只有寿终一种；
  * 引入战斗 / 雷劫死因时在此登记，统计表自动获得新行。
  */
-export const FULL_LIFE_DEATH_CAUSES = ["old_age"] as const satisfies readonly DeathCause[]
+export const FULL_LIFE_DEATH_CAUSES = ["寿尽"] as const satisfies readonly DeathCause[]
 
 /** 单局样本：投胎底色 + 终局事实 + 途中成就 */
 export interface FullLifeSample {
@@ -36,7 +36,7 @@ export interface FullLifeSample {
   outcomeCounts: Record<string, number>
   /** 原始先天智力（未经扰动） */
   intelligence: number
-  /** 本局 cultivation_insight 触发次数（顿悟） */
+  /** 本局 偶有所悟 触发次数（顿悟） */
   cultivationInsightCount: number
 }
 

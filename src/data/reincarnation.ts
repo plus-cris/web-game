@@ -8,7 +8,7 @@ import type {
   Pillar,
 } from "../engine/CharacterProfile.ts"
 
-export const ELEMENTS = ["WOOD", "FIRE", "EARTH", "METAL", "WATER"] as const satisfies readonly Element[]
+export const ELEMENTS = ["木", "火", "土", "金", "水"] as const satisfies readonly Element[]
 
 export const HEAVENLY_STEMS = ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"] as const satisfies readonly HeavenlyStem[]
 
@@ -19,47 +19,47 @@ export const MONTH_BRANCH_ORDER = ["寅", "卯", "辰", "巳", "午", "未", "�
 export const HOUR_BRANCH_ORDER = EARTHLY_BRANCHES
 
 export const STEM_ELEMENT = {
-  甲: "WOOD",
-  乙: "WOOD",
-  丙: "FIRE",
-  丁: "FIRE",
-  戊: "EARTH",
-  己: "EARTH",
-  庚: "METAL",
-  辛: "METAL",
-  壬: "WATER",
-  癸: "WATER",
+  甲: "木",
+  乙: "木",
+  丙: "火",
+  丁: "火",
+  戊: "土",
+  己: "土",
+  庚: "金",
+  辛: "金",
+  壬: "水",
+  癸: "水",
 } as const satisfies Record<HeavenlyStem, Element>
 
 export const BRANCH_ELEMENT = {
-  子: "WATER",
-  丑: "EARTH",
-  寅: "WOOD",
-  卯: "WOOD",
-  辰: "EARTH",
-  巳: "FIRE",
-  午: "FIRE",
-  未: "EARTH",
-  申: "METAL",
-  酉: "METAL",
-  戌: "EARTH",
-  亥: "WATER",
+  子: "水",
+  丑: "土",
+  寅: "木",
+  卯: "木",
+  辰: "土",
+  巳: "火",
+  午: "火",
+  未: "土",
+  申: "金",
+  酉: "金",
+  戌: "土",
+  亥: "水",
 } as const satisfies Record<EarthlyBranch, Element>
 
 export const ELEMENT_GENERATES = {
-  WOOD: "FIRE",
-  FIRE: "EARTH",
-  EARTH: "METAL",
-  METAL: "WATER",
-  WATER: "WOOD",
+  木: "火",
+  火: "土",
+  土: "金",
+  金: "水",
+  水: "木",
 } as const satisfies Record<Element, Element>
 
 export const ELEMENT_CONTROLS = {
-  WOOD: "EARTH",
-  FIRE: "METAL",
-  EARTH: "WATER",
-  METAL: "WOOD",
-  WATER: "FIRE",
+  木: "土",
+  火: "金",
+  土: "水",
+  金: "木",
+  水: "火",
 } as const satisfies Record<Element, Element>
 
 export const RELATION_COEFFICIENT = {
@@ -78,11 +78,11 @@ export const RELATION_COEFFICIENT = {
 >
 
 export const AFFINITY_KEY_BY_ELEMENT = {
-  WOOD: "wood",
-  FIRE: "fire",
-  EARTH: "earth",
-  METAL: "metal",
-  WATER: "water",
+  木: "wood",
+  火: "fire",
+  土: "earth",
+  金: "metal",
+  水: "water",
 } as const satisfies Record<Element, keyof Affinity>
 
 export const PILLAR_WEIGHT = {
@@ -124,11 +124,11 @@ export const ATTRIBUTE_RANDOM_RANGE = {
 } as const satisfies Record<"MIN" | "MAX", number>
 
 export const ATTRIBUTE_ELEMENT_MATRIX = {
-  WOOD: { constitution: 1, intelligence: 0, willpower: -1, charisma: 1, luck: -1 },
-  FIRE: { constitution: -1, intelligence: -1, willpower: 1, charisma: 1, luck: 0 },
-  EARTH: { constitution: 1, intelligence: -1, willpower: 0, charisma: -1, luck: 1 },
-  METAL: { constitution: 0, intelligence: 1, willpower: 1, charisma: -1, luck: -1 },
-  WATER: { constitution: -1, intelligence: 1, willpower: -1, charisma: 0, luck: 1 },
+  木: { constitution: 1, intelligence: 0, willpower: -1, charisma: 1, luck: -1 },
+  火: { constitution: -1, intelligence: -1, willpower: 1, charisma: 1, luck: 0 },
+  土: { constitution: 1, intelligence: -1, willpower: 0, charisma: -1, luck: 1 },
+  金: { constitution: 0, intelligence: 1, willpower: 1, charisma: -1, luck: -1 },
+  水: { constitution: -1, intelligence: 1, willpower: -1, charisma: 0, luck: 1 },
 } as const satisfies Record<Element, CharacterAttributes>
 
 export const BRANCH_WEIGHT = {

@@ -8,17 +8,17 @@
 import type { GameState } from "../../engine/GameState.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 
-/** 大境界 ID（生产值见 src/data/cultivation.ts，如 fanren / lianqi） */
+/** 大境界 ID（生产值见 src/data/cultivation.ts，如 凡人 / 炼气） */
 export type CultivationConfigStageId = string
 
-/** 小阶段 ID（自炼气起启用：chuqi / zhongqi / houqi / dayuanman） */
+/** 小阶段 ID（自炼气起启用：初期 / 中期 / 后期 / 大圆满） */
 export type CultivationConfigPhaseId = string
 
 export interface CultivationStageDefinition {
   id: CultivationConfigStageId
   /** 展示名（引擎不消费，供 UI / 文案使用） */
   name: string
-  /** 空数组表示该境界不分小阶段（如凡人）；非空则节点必须落在其中某个 phase */
+  /** 空数组表示该境界不分小阶段（如 凡人）；非空则节点必须落在其中某个 phase */
   phases: readonly CultivationConfigPhaseId[]
 }
 
@@ -53,7 +53,7 @@ export interface CultivationConfig {
   stages: readonly CultivationStageDefinition[]
   /** 节点链：顺序由 next 指针表达，逻辑代码不得硬编码阶段顺序 */
   nodes: readonly CultivationNodeDefinition[]
-  /** 初始节点 id（createInitialState 的 fanren:root 对应生产配置） */
+  /** 初始节点 id（createInitialState 的 凡人:根基 对应生产配置） */
   entryNodeId: string
 }
 

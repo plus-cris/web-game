@@ -15,15 +15,15 @@ export interface GameTime {
 }
 
 /**
- * 大境界 ID。统一术语 stage，领域专名用拼音（fanren / lianqi / …）。
+ * 大境界 ID。统一术语 stage，领域值直接使用中文（凡人 / 炼气 / …）。
  * 运行时为 string：合法值由注入的修炼配置约束（数据驱动），
  * 不在类型层写死生产境界名，fixture 可用自定义小型配置。
  */
 export type CultivationStageId = string
 
 /**
- * 小阶段 ID。自炼气（lianqi）起启用：chuqi / zhongqi / houqi / dayuanman。
- * 凡人（fanren）阶段无 phase，用 null 表示。
+ * 小阶段 ID。自炼气起启用：初期 / 中期 / 后期 / 大圆满。
+ * 凡人阶段无 phase，用 null 表示。
  */
 export type CultivationPhase = string
 
@@ -38,9 +38,10 @@ export interface CultivationState {
 }
 
 /**
- * 死因（v0.5）。首期只有寿终一种；战斗、雷劫等死因由内容迭代扩展。
+ * 死因（v0.5）。首期只有寿尽一种；战斗、雷劫等死因由内容迭代扩展。
+ * 领域值直接使用中文（v0.8 起废除英文 ID）。
  */
-export type DeathCause = "old_age"
+export type DeathCause = "寿尽"
 
 /**
  * 死亡事实记录：由 applyEvent(character.died) 从事件字段落地，
@@ -126,7 +127,7 @@ export function createInitialState(options: InitialStateOptions): GameState {
       id: "player",
       age: 0,
       innate,
-      cultivation: { stage: "fanren", phase: null, exp: 0 },
+      cultivation: { stage: "凡人", phase: null, exp: 0 },
       life: {
         status: "alive",
         lifespan: life.lifespan,

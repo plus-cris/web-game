@@ -39,19 +39,19 @@ function innateWithIntelligence(intelligence: number) {
 
 describe("evaluateCondition / evaluateConditions", () => {
   it("age.at_least 在边界值上满足（>=）", () => {
-    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "fanren", phase: null, exp: 0 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
+    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "凡人", phase: null, exp: 0 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
     expect(evaluateCondition({ type: "age.at_least", value: 10 }, state, new StubRng([]))).toBe(true)
     expect(evaluateCondition({ type: "age.at_least", value: 11 }, state, new StubRng([]))).toBe(false)
   })
 
   it("cultivation.at_least 在边界值上满足（>=）", () => {
-    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "fanren", phase: null, exp: 30 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
+    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "凡人", phase: null, exp: 30 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
     expect(evaluateCondition({ type: "cultivation.at_least", value: 30 }, state, new StubRng([]))).toBe(true)
     expect(evaluateCondition({ type: "cultivation.at_least", value: 31 }, state, new StubRng([]))).toBe(false)
   })
 
   it("conditions 全部满足才通过，任一不满足即失败", () => {
-    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 15, innate: createTestInnateProfile(), cultivation: { stage: "fanren", phase: null, exp: 0 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
+    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 15, innate: createTestInnateProfile(), cultivation: { stage: "凡人", phase: null, exp: 0 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
     expect(evaluateConditions([{ type: "age.at_least", value: 10 }, { type: "age.at_least", value: 12 }], state, new StubRng([]))).toBe(true)
     expect(evaluateConditions([{ type: "age.at_least", value: 10 }, { type: "age.at_least", value: 18 }], state, new StubRng([]))).toBe(false)
   })
@@ -75,9 +75,9 @@ describe("evaluateCondition / evaluateConditions", () => {
     const before = createInitialState({ seed: 1, innate: createTestInnateProfile() })
     const after = {
       ...createInitialState({ seed: 1, innate: createTestInnateProfile() }),
-      eventHistory: { occurrences: { meet_old_taoist: { count: 1, lastTriggeredAt: 12 } } },
+      eventHistory: { occurrences: { 云游老道: { count: 1, lastTriggeredAt: 12 } } },
     }
-    const condition = { type: "event.occurred", eventId: "meet_old_taoist" } as const
+    const condition = { type: "event.occurred", eventId: "云游老道" } as const
     expect(evaluateCondition(condition, before, new StubRng([]))).toBe(false)
     expect(evaluateCondition(condition, after, new StubRng([]))).toBe(true)
   })
@@ -98,9 +98,9 @@ describe("evaluateCondition / evaluateConditions", () => {
     const before = createInitialState({ seed: 1, innate: createTestInnateProfile() })
     const after = {
       ...createInitialState({ seed: 1, innate: createTestInnateProfile() }),
-      eventHistory: { occurrences: { meet_old_taoist: { count: 1, lastTriggeredAt: 12 } } },
+      eventHistory: { occurrences: { 云游老道: { count: 1, lastTriggeredAt: 12 } } },
     }
-    const condition = { type: "event.not_occurred", eventId: "meet_old_taoist" } as const
+    const condition = { type: "event.not_occurred", eventId: "云游老道" } as const
     expect(evaluateCondition(condition, before, new StubRng([]))).toBe(true)
     expect(evaluateCondition(condition, after, new StubRng([]))).toBe(false)
   })
@@ -245,7 +245,7 @@ describe("RNG 消耗契约（v0.6）", () => {
       player: {
         ...base.player,
         age: 20,
-        cultivation: { stage: "fanren", phase: null, exp: 50 },
+        cultivation: { stage: "凡人", phase: null, exp: 50 },
         // lifespan=20 让 lifespan_reached 为 true：本用例验证的是「零 RNG 消耗」，
         // 需要全部条件实际求值为 true 才能证明每条路径都走过了
         life: { status: "alive" as const, lifespan: 20, death: null },

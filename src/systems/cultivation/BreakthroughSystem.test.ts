@@ -10,22 +10,22 @@ import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
 
 const CONFIG = {
   stages: [
-    { id: "fanren", name: "凡人", phases: [] },
-    { id: "qi", name: "炼气", phases: ["chuqi", "zhongqi"] },
+    { id: "凡人", name: "凡人", phases: [] },
+    { id: "炼气", name: "炼气", phases: ["初期", "中期"] },
   ],
   nodes: [
     {
-      id: "fanren:root",
-      stage: "fanren",
+      id: "凡人:根基",
+      stage: "凡人",
       phase: null,
       requiredExp: 100,
-      next: "qi:chuqi",
+      next: "炼气:初期",
       majorBreakthroughRate: 0.5,
     },
-    { id: "qi:chuqi", stage: "qi", phase: "chuqi", requiredExp: 200, next: "qi:zhongqi" },
-    { id: "qi:zhongqi", stage: "qi", phase: "zhongqi", requiredExp: null, next: null },
+    { id: "炼气:初期", stage: "炼气", phase: "初期", requiredExp: 200, next: "炼气:中期" },
+    { id: "炼气:中期", stage: "炼气", phase: "中期", requiredExp: null, next: null },
   ],
-  entryNodeId: "fanren:root",
+  entryNodeId: "凡人:根基",
 } satisfies CultivationConfig
 
 function stateAt(stage: string, phase: string | null, exp: number, seed = 1): GameState {
@@ -71,7 +71,7 @@ describe("planBreakthrough", () => {
   it("phase 突破不调用 rng.next（零消耗）", () => {
     const rng = new CountingRng(new SeededRandom(42))
     const events = planBreakthrough({
-      state: stateAt("qi", "chuqi", 200),
+      state: stateAt("炼气", "初期", 200),
       config: CONFIG,
       strategy: probabilityMajorBreakthrough,
       rng,
@@ -88,7 +88,7 @@ describe("planBreakthrough", () => {
   it("stage 突破恰好调用一次 rng.next（经 strategy）", () => {
     const rng = new CountingRng(new SeededRandom(42))
     planBreakthrough({
-      state: stateAt("fanren", null, 100),
+      state: stateAt("凡人", null, 100),
       config: CONFIG,
       strategy: probabilityMajorBreakthrough,
       rng,
@@ -100,7 +100,7 @@ describe("planBreakthrough", () => {
   it("拒绝路径（exp 不足）完全不触碰 rng", () => {
     const rng = new CountingRng(new SeededRandom(42))
     const events = planBreakthrough({
-      state: stateAt("fanren", null, 99),
+      state: stateAt("凡人", null, 99),
       config: CONFIG,
       strategy: probabilityMajorBreakthrough,
       rng,
@@ -112,8 +112,8 @@ describe("planBreakthrough", () => {
   })
 
   it("findNodeByState 按 (stage, phase) 定位节点；找不到返回 undefined", () => {
-    expect(findNodeByState(CONFIG, { stage: "qi", phase: "chuqi", exp: 0 })?.id).toBe("qi:chuqi")
-    expect(findNodeByState(CONFIG, { stage: "qi", phase: "void", exp: 0 })).toBeUndefined()
+    expect(findNodeByState(CONFIG, { stage: "炼气", phase: "初期", exp: 0 })?.id).toBe("炼气:初期")
+    expect(findNodeByState(CONFIG, { stage: "炼气", phase: "void", exp: 0 })).toBeUndefined()
   })
 
   it("自定义 strategy 可替换概率判定（未来雷劫结算的接缝）", () => {
@@ -123,7 +123,7 @@ describe("planBreakthrough", () => {
     }
     const rng = new CountingRng(new SeededRandom(7))
     const events = planBreakthrough({
-      state: stateAt("fanren", null, 100),
+      state: stateAt("凡人", null, 100),
       config: CONFIG,
       strategy: { decide: () => scripted.decide() },
       rng,

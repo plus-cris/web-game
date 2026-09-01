@@ -2,7 +2,7 @@
  * 生命子系统内容配置（v0.5）。
  *
  * lifespan 是「这一局角色的固定寿命」：age 达到 lifespan 的年份触发
- * 寿终事件链（terminal pool → old_age_death → character.died）。
+ * 寿终事件链（终局池 → 寿终正寝 → character.died）。
  * 运行期值存在 GameState.player.life.lifespan 中——条件 / 事件 /
  * System 一律读状态，不回读内容表，保证测试可注入小型配置。
  *

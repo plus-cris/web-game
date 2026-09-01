@@ -19,7 +19,7 @@ const DEFAULT_ATTRIBUTES: CharacterAttributes = {
   luck: 10,
 }
 
-/** 标准测试命格：戊辰日主（EARTH）、无天赋、五属性全 10 */
+/** 标准测试命格：戊辰日主（土）、无天赋、五属性全 10 */
 const createDefaultInnate = (): CharacterInnateProfile => ({
   bazi: {
     year: { stem: "甲", branch: "子" },
@@ -28,7 +28,7 @@ const createDefaultInnate = (): CharacterInnateProfile => ({
     hour: { stem: "庚", branch: "午" },
   },
   dayTier: 3,
-  mainRootElement: "EARTH",
+  mainRootElement: "土",
   affinity: { wood: 1.5, fire: 1.25, earth: 2.5, metal: 0.75, water: 1 },
   sameElementCount: 2,
   innateTalent: { rarity: "NONE" },

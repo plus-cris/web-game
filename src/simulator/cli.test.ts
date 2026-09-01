@@ -64,18 +64,18 @@ describe("Character Genesis CLI", () => {
 
     expect(report.scenarioId).toBe("character-genesis")
     expect(report.result.total).toBe(100)
-    expect(output).toContain("Simulation: character-genesis")
-    expect(output).toContain("Runs: 100")
-    expect(output).toContain("Seed: cli-test")
-    expect(output).toContain("Primary Element")
-    expect(output).toContain("Wood")
-    expect(output).toContain("Spiritual Root")
+    expect(output).toContain("模拟场景: character-genesis")
+    expect(output).toContain("局数: 100")
+    expect(output).toContain("种子: cli-test")
+    expect(output).toContain("主灵根")
+    expect(output).toContain("木")
+    expect(output).toContain("灵根品级")
     expect(output).toContain("Normal")
-    expect(output).toContain("By Element")
-    expect(output).toContain("Attributes")
-    expect(output).toContain("Talents")
-    expect(output).toContain("Duration: 25.00 ms")
-    expect(output).toContain("Runs/sec: 4000")
+    expect(output).toContain("各灵根品级")
+    expect(output).toContain("先天属性")
+    expect(output).toContain("先天天赋")
+    expect(output).toContain("耗时: 25.00 ms")
+    expect(output).toContain("每秒局数: 4000")
   })
 
   it("json 模式只输出可还原的 deterministic report", () => {
@@ -94,8 +94,8 @@ describe("Character Genesis CLI", () => {
     })
 
     expect(JSON.parse(output)).toEqual(report)
-    expect(output).not.toContain("Duration")
-    expect(output).not.toContain("Runs/sec")
+    expect(output).not.toContain("耗时")
+    expect(output).not.toContain("每秒局数")
   })
 })
 
@@ -106,24 +106,24 @@ describe("Full Life CLI（投胎 → 人生 → 死亡闭环）", () => {
 
     expect(report.scenarioId).toBe("full-life")
     expect(report.result.total).toBe(30)
-    // 固定寿命 80：所有样本死于 80 岁、死因 old_age
+    // 固定寿命 80：所有样本死于 80 岁、死因 寿尽
     expect(report.result.deathAge).toMatchObject({ count: 30, min: 80, max: 80 })
-    expect(report.result.deathCause.old_age).toEqual({ count: 30, rate: 1 })
-    expect(report.result.eventTotals["ordinary_day"]).toBeGreaterThan(0)
+    expect(report.result.deathCause.寿尽).toEqual({ count: 30, rate: 1 })
+    expect(report.result.eventTotals["平淡的一天"]).toBeGreaterThan(0)
     expect(Object.values(report.result.finalRealm).reduce((sum, e) => sum + e.count, 0)).toBe(30)
 
-    expect(output).toContain("Simulation: full-life")
-    expect(output).toContain("Runs: 30")
-    expect(output).toContain("Seed: cli-full-life-test")
-    expect(output).toContain("Death")
-    expect(output).toContain("Old Age  100.00% (30)")
-    expect(output).toContain("Final Realm")
-    expect(output).toContain("Breakthroughs & Cultivation")
-    expect(output).toContain("Events (total across runs)")
-    expect(output).toContain("Outcomes (total across runs)")
-    expect(output).toContain("Realm by Element")
-    expect(output).toContain("Intelligence -> Insight")
-    expect(output).toContain("Duration: 25.00 ms")
+    expect(output).toContain("模拟场景: full-life")
+    expect(output).toContain("局数: 30")
+    expect(output).toContain("种子: cli-full-life-test")
+    expect(output).toContain("死亡")
+    expect(output).toContain("寿尽  100.00% (30)")
+    expect(output).toContain("最终境界")
+    expect(output).toContain("突破与修为")
+    expect(output).toContain("人生事件（跨局累计）")
+    expect(output).toContain("事件结果（跨局累计）")
+    expect(output).toContain("各灵根最终境界")
+    expect(output).toContain("智力与顿悟")
+    expect(output).toContain("耗时: 25.00 ms")
   })
 
   it("Outcomes 区段按 count 降序、同数按复合键字典序，且不表述成概率", () => {
@@ -141,29 +141,29 @@ describe("Full Life CLI（投胎 → 人生 → 死亡闭环）", () => {
     }
     const output = formatFullLifeReport(report)
     const section = output.slice(
-      output.indexOf("Outcomes (total across runs)"),
-      output.indexOf("Realm by Element"),
+      output.indexOf("事件结果（跨局累计）"),
+      output.indexOf("各灵根最终境界"),
     )
 
-    expect(section).toContain("Outcomes (total across runs)")
+    expect(section).toContain("事件结果（跨局累计）")
     expect(section.indexOf("middle:event  3")).toBeLessThan(section.indexOf("a_event:a_outcome  2"))
     expect(section.indexOf("a_event:a_outcome  2")).toBeLessThan(section.indexOf("z_event:z_outcome  2"))
     expect(section).not.toContain("%")
     expect(section.toLowerCase()).not.toContain("rate")
   })
 
-  it("Intelligence -> Insight 区段：按智力数值升序、含 avg/run 列", () => {
+  it("智力与顿悟区段：按智力数值升序、含每局平均列", () => {
     const report = runFullLifeSimulation({ runs: 30, seed: "cli-full-life-test" })
     const output = formatFullLifeReport(report)
 
-    // 提取区段行：形如 "  <int>  runs N  insights M  avg/run X.XX"
-    // （无 timing 参数时不存在 Duration 锚点，截到文末）
-    const durationAt = output.indexOf("Duration")
+    // 提取区段行：形如 "  <int>  局数 N  顿悟 M  每局平均 X.XX"
+    // （无 timing 参数时不存在 耗时 锚点，截到文末）
+    const durationAt = output.indexOf("耗时")
     const section = output.slice(
-      output.indexOf("Intelligence -> Insight"),
+      output.indexOf("智力与顿悟"),
       durationAt === -1 ? undefined : durationAt,
     )
-    const rowPattern = /^  (\d+)  runs \d+  insights \d+  avg\/run \d+\.\d{2}$/gm
+    const rowPattern = /^  (\d+)  局数 \d+  顿悟 \d+  每局平均 \d+\.\d{2}$/gm
     const rows = [...section.matchAll(rowPattern)].map((match) => Number(match[1]))
 
     expect(rows.length).toBeGreaterThan(0)
@@ -172,8 +172,8 @@ describe("Full Life CLI（投胎 → 人生 → 死亡闭环）", () => {
     expect(rows.map(String)).toEqual(
       Object.keys(report.result.insightByIntelligence).sort((a, b) => Number(a) - Number(b)),
     )
-    // 每行 runs 之和 = 总局数
-    const runsSum = [...section.matchAll(/runs (\d+)/g)].reduce(
+    // 每行 局数 之和 = 总局数
+    const runsSum = [...section.matchAll(/局数 (\d+)/g)].reduce(
       (sum, match) => sum + Number(match[1]),
       0,
     )
@@ -199,6 +199,6 @@ describe("Full Life CLI（投胎 → 人生 → 死亡闭环）", () => {
 
     expect(JSON.parse(output)).toEqual(report)
     expect(JSON.parse(output).result.outcomeTotals).toEqual(report.result.outcomeTotals)
-    expect(output).not.toContain("Duration")
+    expect(output).not.toContain("耗时")
   })
 })

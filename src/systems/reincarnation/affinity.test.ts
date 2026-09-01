@@ -33,7 +33,7 @@ describe("普通干支字亲和度", () => {
   })
 
   it("年干甲木按 STEM_BASE=400、YEAR_WEIGHT=0.25 贡献", () => {
-    expect(calculateElementContribution("WOOD", 400, 0.25)).toEqual({
+    expect(calculateElementContribution("木", 400, 0.25)).toEqual({
       wood: 200,
       fire: 100,
       earth: -50,
@@ -105,11 +105,11 @@ function baziWithWoodCount(count: 3 | 4 | 5 | 6 | 7 | 8): Bazi {
 describe("同属性先天天赋", () => {
   it.each([
     [3, { rarity: "NONE" }],
-    [4, { rarity: "SR", element: "WOOD" }],
-    [5, { rarity: "SSR", element: "WOOD" }],
-    [6, { rarity: "SSR", element: "WOOD" }],
-    [7, { rarity: "SSR", element: "WOOD" }],
-    [8, { rarity: "SSR", element: "WOOD" }],
+    [4, { rarity: "SR", element: "木" }],
+    [5, { rarity: "SSR", element: "木" }],
+    [6, { rarity: "SSR", element: "木" }],
+    [7, { rarity: "SSR", element: "木" }],
+    [8, { rarity: "SSR", element: "木" }],
   ] as const)("同木字符数为 %s 时判定正确", (sameElementCount, expectedTalent) => {
     expect(evaluateInnateTalent(baziWithWoodCount(sameElementCount))).toEqual({
       sameElementCount,

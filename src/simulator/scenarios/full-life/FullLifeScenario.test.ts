@@ -11,19 +11,19 @@ function contextAt(runIndex: number): SimulationRunContext {
 }
 
 describe("fullLifeScenario（投胎 → 人生 → 死亡 单局）", () => {
-  it("固定寿命下以寿终收场：deathAge = lifespan，死因 old_age", () => {
+  it("固定寿命下以寿终收场：deathAge = lifespan，死因 寿尽", () => {
     const sample = fullLifeScenario.run(contextAt(0), { life: TINY_LIFE })
 
     expect(sample.deathAge).toBe(12)
-    expect(sample.deathCause).toBe("old_age")
+    expect(sample.deathCause).toBe("寿尽")
   })
 
-  it("人生确实发生：12 年内累计事件计数 > 0（daily 池每年必触发）", () => {
+  it("人生确实发生：12 年内累计事件计数 > 0（日常池每年必触发）", () => {
     const sample = fullLifeScenario.run(contextAt(0), { life: TINY_LIFE })
 
     const totalEvents = Object.values(sample.eventCounts).reduce((sum, count) => sum + count, 0)
     expect(totalEvents).toBeGreaterThanOrEqual(12)
-    expect(sample.eventCounts["ordinary_day"]).toBeDefined()
+    expect(sample.eventCounts["平淡的一天"]).toBeDefined()
   })
 
   it("同 context + config ⇒ 完全相同的样本（确定性闭环）", () => {
@@ -66,28 +66,28 @@ describe("fullLifeScenario（投胎 → 人生 → 死亡 单局）", () => {
     }
     expect(sample.finalExp).toBeGreaterThanOrEqual(0)
     expect(sample.stageBreakthroughs).toBeGreaterThanOrEqual(0)
-    // 不变式：phase 突破只存在于 lianqi 及以后——有 phase 必先有 stage
+    // 不变式：phase 突破只存在于 炼气 及以后——有 phase 必先有 stage
     expect(sample.phaseBreakthroughs === 0 || sample.stageBreakthroughs > 0).toBe(true)
   })
 
-  it("v0.6：intelligence 为原始先天智力，顿悟计数 = cultivation_insight 事件计数", () => {
+  it("v0.6：intelligence 为原始先天智力，顿悟计数 = 偶有所悟 事件计数", () => {
     const sample: FullLifeSample = fullLifeScenario.run(contextAt(0), { life: { lifespan: 60 } })
 
     // 智力来自投胎命格（reincarnation 属性为有限正数）
     expect(Number.isFinite(sample.intelligence)).toBe(true)
     expect(sample.intelligence).toBeGreaterThan(0)
     // 与事件计数严格一致（含 0 的情形）
-    expect(sample.cultivationInsightCount).toBe(sample.eventCounts["cultivation_insight"] ?? 0)
+    expect(sample.cultivationInsightCount).toBe(sample.eventCounts["偶有所悟"] ?? 0)
     expect(sample.cultivationInsightCount).toBeGreaterThanOrEqual(0)
   })
 
   it("v0.7：outcomeCounts 只消费真实 resolved 事件，复合键与分支事件触发数一致", () => {
     const sample = fullLifeScenario.run(contextAt(0), { life: { lifespan: 60 } })
     const branchEventIds = [
-      "arduous_chore",
-      "ancient_encounter",
-      "kind_wanderer",
-      "basic_cultivation",
+      "杂役磨砺",
+      "古迹奇遇",
+      "萍水相逢",
+      "潜心修炼",
     ]
     const outcomeTotal = Object.values(sample.outcomeCounts).reduce((sum, count) => sum + count, 0)
     const branchTriggerTotal = branchEventIds.reduce(

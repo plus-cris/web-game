@@ -35,9 +35,9 @@ describe("createTestInnateProfile", () => {
   })
 
   it("支持浅覆盖：单字段替换，其余保持默认", () => {
-    const profile = createTestInnateProfile({ mainRootElement: "WATER", sameElementCount: 4 })
+    const profile = createTestInnateProfile({ mainRootElement: "水", sameElementCount: 4 })
 
-    expect(profile.mainRootElement).toBe("WATER")
+    expect(profile.mainRootElement).toBe("水")
     expect(profile.sameElementCount).toBe(4)
     expect(profile.innateTalent).toEqual({ rarity: "NONE" })
   })

@@ -13,7 +13,7 @@ import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 /**
  * v0.5 寿终事件链的引擎级验收：
  *
- *   time.advanced → life_event.triggered(old_age_death) → character.died
+ *   time.advanced → life_event.triggered(寿终正寝) → character.died
  *   → 本 tick 终止 → 剩余 tick 作废 → 终局命令封锁（GAME_ALREADY_ENDED）
  *
  * RNG 契约：未寿尽年 terminal Pool 零消耗；死亡年恰好两次
@@ -70,17 +70,17 @@ describe("GameEngine 寿终事件链", () => {
     const { state } = engine.dispatch({ type: "time.advance", amount: 1 })
 
     expect(state.player.life.status).toBe("dead")
-    expect(state.player.life.death).toEqual({ cause: "old_age", age: 3, atYear: 3 })
+    expect(state.player.life.death).toEqual({ cause: "寿尽", age: 3, atYear: 3 })
   })
 
-  it("死亡年事件顺序严格：time.advanced → life_event.triggered(old_age_death) → character.died", () => {
+  it("死亡年事件顺序严格：time.advanced → life_event.triggered(寿终正寝) → character.died", () => {
     const engine = new GameEngine(stateAtAge(1, 2, 3))
     const { events } = engine.dispatch({ type: "time.advance", amount: 1 })
 
     expect(events).toEqual([
       { type: "time.advanced", from: 2, to: 3 },
-      { type: "life_event.triggered", eventId: "old_age_death" },
-      { type: "character.died", characterId: "player", cause: "old_age", age: 3, atYear: 3 },
+      { type: "life_event.triggered", eventId: "寿终正寝" },
+      { type: "character.died", characterId: "player", cause: "寿尽", age: 3, atYear: 3 },
     ])
   })
 
@@ -97,7 +97,7 @@ describe("GameEngine 寿终事件链", () => {
     const engine = new GameEngine(stateAtAge(1, 2, 3))
     const { events } = engine.dispatch({ type: "time.advance", amount: 1 })
 
-    expect(triggeredIds(events)).toEqual(["old_age_death"])
+    expect(triggeredIds(events)).toEqual(["寿终正寝"])
     expect(events.some((event) => event.type === "flag.set")).toBe(false)
     expect(events.some((event) => event.type === "cultivation.gained")).toBe(false)
   })
@@ -110,14 +110,14 @@ describe("GameEngine 寿终事件链", () => {
     expect(state.time.year).toBe(3)
     expect(events.filter((event) => event.type === "time.advanced")).toHaveLength(1)
     expect(events.some((event) => event.type === "command.rejected")).toBe(false)
-    expect(state.player.life.death).toEqual({ cause: "old_age", age: 3, atYear: 3 })
+    expect(state.player.life.death).toEqual({ cause: "寿尽", age: 3, atYear: 3 })
   })
 
-  it("eventHistory 正确记录 old_age_death 一次", () => {
+  it("eventHistory 正确记录 寿终正寝 一次", () => {
     const engine = new GameEngine(stateAtAge(1, 2, 3))
     const { state } = engine.dispatch({ type: "time.advance", amount: 1 })
 
-    expect(state.eventHistory.occurrences["old_age_death"]).toEqual({
+    expect(state.eventHistory.occurrences["寿终正寝"]).toEqual({
       count: 1,
       lastTriggeredAt: 3,
     })
@@ -144,8 +144,8 @@ describe("GameEngine 寿终事件链", () => {
     expect(frozen.player.life.status).toBe("alive")
     expect(frozen.player.life.death).toBeNull()
     expect(frozen.player.age).toBe(2)
-    expect(frozen.eventHistory.occurrences["old_age_death"]).toBeUndefined()
-    expect(frozenPools[0]?.id).toBe("terminal")
+    expect(frozen.eventHistory.occurrences["寿终正寝"]).toBeUndefined()
+    expect(frozenPools[0]?.id).toBe("终局")
   })
 })
 
