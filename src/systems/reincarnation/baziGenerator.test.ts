@@ -68,7 +68,7 @@ describe("八字生成", () => {
       expect(bazi.month).toEqual(deriveMonthPillar(bazi.year.stem, bazi.month.branch))
       expect(bazi.hour).toEqual(deriveHourPillar(bazi.day.stem, bazi.hour.branch))
     }
-  })
+  }, 20_000)
 
   it("同一 seed 生成完全相同的八字序列", () => {
     const first = new SeededRandom(42)

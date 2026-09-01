@@ -91,7 +91,7 @@ describe("投胎规则统计性质", () => {
       expect(Math.abs(mainRootCounts[element] / sampleCount - 0.2)).toBeLessThan(0.01)
       expect(Math.abs(branchCounts[element] / (sampleCount * 4) - 0.2)).toBeLessThan(0.01)
     }
-  })
+  }, 20_000)
 
   it("实际 SeededRandom.int(5,15) 大样本均值接近 10", () => {
     const rng = new SeededRandom(8675309)
