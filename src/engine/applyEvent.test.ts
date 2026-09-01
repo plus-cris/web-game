@@ -10,6 +10,18 @@ function stateAtYear(year: number) {
 }
 
 describe("applyEvent", () => {
+  it("life_event.outcome_resolved 是纯事实，不修改状态且返回原引用", () => {
+    const state = deepFreeze(createInitialState({ seed: 1, innate: createTestInnateProfile() }))
+    const event = {
+      type: "life_event.outcome_resolved",
+      eventId: "arduous_chore",
+      outcomeId: "endure_training",
+    } as const
+
+    expect(applyEvent(state, event)).toBe(state)
+    expect(JSON.parse(JSON.stringify(event))).toEqual(event)
+  })
+
   it("time.advanced 同时推进 year 与 age，不动其他字段", () => {
     const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), time: { year: 10 }, player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "fanren", phase: null, exp: 5 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
     const next = applyEvent(state, { type: "time.advanced", from: 10, to: 11 })

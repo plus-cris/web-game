@@ -2,7 +2,6 @@ import type { GameState } from "../../engine/GameState.ts"
 import type { DomainEvent } from "../../engine/DomainEvent.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import { evaluateConditions } from "../../engine/conditions/evaluateCondition.ts"
-import { applyEvent } from "../../engine/applyEvent.ts"
 import { selectOne } from "./LifeEventScheduler.ts"
 import { resolveLifeEvent } from "./LifeEventResolver.ts"
 import type { LifeEventPoolDefinition } from "./LifeEventPoolDefinition.ts"
@@ -69,13 +68,12 @@ export function resolveTick(
       if (!(pool.selection.replacement ?? false)) {
         excludedEventIds.add(definition.id)
       }
-      for (const event of resolveLifeEvent(state, definition)) {
-        state = applyEvent(state, event)
-        events.push(event)
-        if (event.type === "character.died") {
-          terminated = true
-          break pools
-        }
+      const resolution = resolveLifeEvent(state, definition, rng)
+      state = resolution.state
+      events.push(...resolution.events)
+      if (resolution.terminated) {
+        terminated = true
+        break pools
       }
     }
   }

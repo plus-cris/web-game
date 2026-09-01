@@ -98,6 +98,9 @@ export function applyEvent(state: GameState, event: DomainEvent): GameState {
         },
       }
     }
+    case "life_event.outcome_resolved":
+      // Outcome 只进入事件流供日志与模拟统计消费，不扩张 GameState / 存档。
+      return state
     case "flag.set":
       return {
         ...state,

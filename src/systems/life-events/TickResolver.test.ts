@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest"
 import { resolveTick } from "./TickResolver.ts"
 import type { LifeEventPoolDefinition } from "./LifeEventPoolDefinition.ts"
-import type { LifeEventDefinition } from "./LifeEventDefinition.ts"
+import type {
+  DirectLifeEventDefinition,
+  LifeEventDefinition,
+} from "./LifeEventDefinition.ts"
 import { createInitialState } from "../../engine/GameState.ts"
 import type { GameState } from "../../engine/GameState.ts"
 import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
@@ -47,8 +50,8 @@ function stateAt(age: number, exp = 0): GameState {
 
 function event(
   id: string,
-  overrides: Partial<LifeEventDefinition> = {},
-): LifeEventDefinition {
+  overrides: Partial<DirectLifeEventDefinition> = {},
+): DirectLifeEventDefinition {
   return { id, conditions: [], weight: 1, effects: [], ...overrides }
 }
 
@@ -471,6 +474,38 @@ describe("resolveTick 终局中断（v0.5 character.died）", () => {
 
     expect(triggeredIds(events)).toEqual(["old_age_death"])
     expect(rng.consumed).toBe(2) // chance roll + 单次 draw，死亡即止
+  })
+
+  it("死亡 Outcome 后停止当前 Pool 剩余 draws 与后续 Pools，且不重复 apply", () => {
+    const deathOutcome: LifeEventDefinition = {
+      id: "fatal_branch",
+      conditions: [],
+      weight: 1,
+      outcomes: [{
+        id: "death",
+        conditions: [],
+        effects: [
+          { type: "character.die", cause: "old_age" },
+          { type: "cultivation.add", amount: 999 },
+        ],
+      }],
+    }
+    const pools = [
+      pool("fatal", 10, [deathOutcome], { draws: 3, replacement: true }),
+      pool("later", 20, [event("must_not_run")]),
+    ]
+    const rng = new StubRng([0.5, 0.5, 0.5, 0.5])
+    const result = resolveTick(stateAt(20), pools, rng)
+
+    expect(result.events).toEqual([
+      { type: "life_event.triggered", eventId: "fatal_branch" },
+      { type: "life_event.outcome_resolved", eventId: "fatal_branch", outcomeId: "death" },
+      { type: "character.died", characterId: "player", cause: "old_age", age: 20, atYear: 20 },
+    ])
+    expect(result.state.eventHistory.occurrences["fatal_branch"]?.count).toBe(1)
+    expect(result.state.player.cultivation.exp).toBe(0)
+    expect(result.terminated).toBe(true)
+    expect(rng.consumed).toBe(2)
   })
 
   it("未寿尽年份 terminal Pool 条件短路，零 RNG 消耗", () => {

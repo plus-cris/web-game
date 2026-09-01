@@ -16,6 +16,13 @@ export interface LifeEventTriggeredEvent {
   eventId: string
 }
 
+/** 已选 LifeEvent 的自动结果已按声明顺序解析完成。 */
+export interface LifeEventOutcomeResolvedEvent {
+  type: "life_event.outcome_resolved"
+  eventId: string
+  outcomeId: string
+}
+
 export interface CultivationGainedEvent {
   type: "cultivation.gained"
   characterId: string
@@ -114,6 +121,7 @@ export interface FlagUnsetEvent {
 export type DomainEvent =
   | TimeAdvancedEvent
   | LifeEventTriggeredEvent
+  | LifeEventOutcomeResolvedEvent
   | CultivationGainedEvent
   | CultivationBreakthroughAttemptedEvent
   | CultivationPhaseAdvancedEvent

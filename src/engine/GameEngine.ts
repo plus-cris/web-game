@@ -14,6 +14,7 @@ import {
   probabilityMajorBreakthrough,
 } from "../systems/cultivation/BreakthroughSystem.ts"
 import { validateCultivationConfig } from "../systems/cultivation/validateCultivationConfig.ts"
+import { validateLifeEventPools } from "../systems/life-events/validateLifeEventPools.ts"
 
 export interface DispatchResult {
   state: GameState
@@ -58,6 +59,10 @@ export class GameEngine {
     pools: readonly LifeEventPoolDefinition[] = LIFE_EVENT_POOLS,
     cultivation: CultivationRuntimeOptions = { config: CULTIVATION_CONFIG },
   ) {
+    const lifeEventPoolErrors = validateLifeEventPools(pools)
+    if (lifeEventPoolErrors.length > 0) {
+      throw new RangeError(`人生事件配置非法：${lifeEventPoolErrors.join("；")}`)
+    }
     this.state = initialState
     this.pools = pools
     this.cultivationConfig = cultivation.config

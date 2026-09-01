@@ -51,7 +51,7 @@ function effectsOf(eventId: string): readonly Effect[] {
   for (const pool of LIFE_EVENT_POOLS) {
     for (const definition of pool.events) {
       if (definition.id === eventId) {
-        return definition.effects
+        return definition.effects ?? []
       }
     }
   }
