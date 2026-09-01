@@ -1,5 +1,6 @@
 import { ATTRIBUTE_KEYS, ELEMENTS } from "../data/reincarnation.ts"
 import type { CharacterAttributes, Element } from "../systems/reincarnation/model.ts"
+import type { DeathCause } from "../engine/GameState.ts"
 import { runSimulation } from "./core/SimulationRunner.ts"
 import type { SimulationReport } from "./core/SimulationTypes.ts"
 import { characterGenesisAggregator } from "./scenarios/character-genesis/CharacterGenesisAggregator.ts"
@@ -10,9 +11,18 @@ import type {
   CharacterGenesisSimulationResult,
   CountRate,
 } from "./scenarios/character-genesis/CharacterGenesisTypes.ts"
+import { fullLifeAggregator } from "./scenarios/full-life/FullLifeAggregator.ts"
+import { fullLifeScenario } from "./scenarios/full-life/FullLifeScenario.ts"
+import { FULL_LIFE_DEATH_CAUSES } from "./scenarios/full-life/FullLifeTypes.ts"
+import type { FullLifeSimulationResult } from "./scenarios/full-life/FullLifeTypes.ts"
 
-const DEFAULT_RUNS = 10_000
-const DEFAULT_SEED = "character-genesis-v1"
+/** 各场景 CLI 默认值：full-life 单局跑满一生，默认批量小于 genesis */
+const SCENARIO_DEFAULTS = {
+  "character-genesis": { runs: 10_000, seed: "character-genesis-v1" },
+  "full-life": { runs: 1_000, seed: "full-life-v1" },
+} as const
+
+export type SimulationScenarioId = keyof typeof SCENARIO_DEFAULTS
 
 const ELEMENT_LABELS = {
   WOOD: "Wood",
@@ -37,13 +47,18 @@ const ATTRIBUTE_LABELS = {
 } as const satisfies Record<keyof CharacterAttributes, string>
 
 export interface SimulationCliOptions {
-  scenario: "character-genesis"
+  scenario: SimulationScenarioId
   runs: number
   seed: string
   json: boolean
 }
 
 export interface CharacterGenesisRunOptions {
+  runs: number
+  seed: string
+}
+
+export interface FullLifeRunOptions {
   runs: number
   seed: string
 }
@@ -56,8 +71,6 @@ export interface SimulationTiming {
 export function parseSimulationCliArgs(args: readonly string[]): SimulationCliOptions {
   let index = 0
   let scenario: string = "character-genesis"
-  let runs = DEFAULT_RUNS
-  let seed = DEFAULT_SEED
   let json = false
 
   const first = args[0]
@@ -65,9 +78,14 @@ export function parseSimulationCliArgs(args: readonly string[]): SimulationCliOp
     scenario = first
     index++
   }
-  if (scenario !== "character-genesis") {
+  // 收窄依据：scenario 已限定为用户输入的首参；查表前先断言为已知场景 id，
+  // undefined 检查兜住白名单之外的一切输入
+  const defaults = SCENARIO_DEFAULTS[scenario as SimulationScenarioId]
+  if (defaults === undefined) {
     throw new Error(`未知 Simulation Scenario：${scenario}`)
   }
+  let runs: number = defaults.runs
+  let seed: string = defaults.seed
 
   while (index < args.length) {
     const argument = args[index]
@@ -102,7 +120,8 @@ export function parseSimulationCliArgs(args: readonly string[]): SimulationCliOp
     }
   }
 
-  return { scenario: "character-genesis", runs, seed, json }
+  // 收窄依据：此处 scenario 必然通过了上方白名单检查（否则已 throw）
+  return { scenario: scenario as SimulationScenarioId, runs, seed, json }
 }
 
 export function runCharacterGenesisSimulation(
@@ -114,6 +133,18 @@ export function runCharacterGenesisSimulation(
     runs: options.runs,
     seed: options.seed,
     aggregator: characterGenesisAggregator,
+  })
+}
+
+export function runFullLifeSimulation(
+  options: FullLifeRunOptions,
+): SimulationReport<FullLifeSimulationResult> {
+  return runSimulation({
+    scenario: fullLifeScenario,
+    config: {},
+    runs: options.runs,
+    seed: options.seed,
+    aggregator: fullLifeAggregator,
   })
 }
 
@@ -169,12 +200,95 @@ export function formatCharacterGenesisReport(
   return lines.join("\n")
 }
 
-export function formatSimulationCliOutput(
-  options: SimulationCliOptions,
-  report: SimulationReport<CharacterGenesisSimulationResult>,
+const FULL_LIFE_DEATH_CAUSE_LABELS = {
+  old_age: "Old Age",
+} as const satisfies Record<DeathCause, string>
+
+function formatSummaryLine(label: string, key: string, summary: {
+  average: number
+  min: number
+  max: number
+}): string {
+  return `${label}  avg ${summary.average.toFixed(2)}  min ${summary.min}  max ${summary.max} (${key})`
+}
+
+/** 动态键 CountRate 表：按 count 降序、同数按字典序，输出稳定可 diff */
+function sortedCountRateEntries(record: Record<string, CountRate>): [string, CountRate][] {
+  return Object.entries(record).sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+}
+
+export function formatFullLifeReport(
+  report: SimulationReport<FullLifeSimulationResult>,
   timing?: SimulationTiming,
 ): string {
-  return options.json
-    ? JSON.stringify(report, null, 2)
-    : formatCharacterGenesisReport(report, timing)
+  const result = report.result
+  const lines = [
+    `Simulation: ${report.scenarioId}`,
+    `Runs: ${report.runs}`,
+    `Seed: ${report.seed}`,
+    "",
+    "Death",
+    `  age  avg ${result.deathAge.average.toFixed(2)}  min ${result.deathAge.min}  max ${result.deathAge.max}`,
+  ]
+
+  for (const cause of FULL_LIFE_DEATH_CAUSES) {
+    lines.push(`  ${FULL_LIFE_DEATH_CAUSE_LABELS[cause]}  ${formatCountRate(result.deathCause[cause])}`)
+  }
+
+  lines.push("", "Final Realm")
+  for (const [realm, entry] of sortedCountRateEntries(result.finalRealm)) {
+    lines.push(`  ${realm}  ${formatCountRate(entry)}`)
+  }
+
+  lines.push("", "Breakthroughs & Cultivation")
+  lines.push(`  ${formatSummaryLine("stage", "per run", result.stageBreakthroughs)}`)
+  lines.push(`  ${formatSummaryLine("phase", "per run", result.phaseBreakthroughs)}`)
+  lines.push(`  ${formatSummaryLine("exp", "final", result.finalExp)}`)
+
+  lines.push("", "Events (total across runs)")
+  const eventEntries = Object.entries(result.eventTotals).sort(
+    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+  )
+  for (const [eventId, count] of eventEntries) {
+    lines.push(`  ${eventId}  ${count}`)
+  }
+
+  lines.push("", "Realm by Element")
+  for (const element of ELEMENTS) {
+    lines.push(ELEMENT_LABELS[element])
+    for (const [realm, entry] of sortedCountRateEntries(result.realmByElement[element])) {
+      lines.push(`  ${realm}  ${formatCountRate(entry)}`)
+    }
+  }
+
+  if (timing !== undefined) {
+    lines.push("", `Duration: ${timing.durationMs.toFixed(2)} ms`)
+    lines.push(`Runs/sec: ${Math.round(timing.runsPerSecond)}`)
+  }
+  return lines.join("\n")
+}
+
+/** 类型守卫：按 result 的形状区分两类报告（scenarioId 是宽 string，收窄不了） */
+function isFullLifeReport(
+  report:
+    | SimulationReport<CharacterGenesisSimulationResult>
+    | SimulationReport<FullLifeSimulationResult>,
+): report is SimulationReport<FullLifeSimulationResult> {
+  return "deathAge" in report.result
+}
+
+export function formatSimulationCliOutput(
+  options: SimulationCliOptions,
+  report:
+    | SimulationReport<CharacterGenesisSimulationResult>
+    | SimulationReport<FullLifeSimulationResult>,
+  timing?: SimulationTiming,
+): string {
+  if (options.json) {
+    return JSON.stringify(report, null, 2)
+  }
+  if (isFullLifeReport(report)) {
+    return formatFullLifeReport(report, timing)
+  }
+  return formatCharacterGenesisReport(report, timing)
 }

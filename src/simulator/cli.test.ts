@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest"
 import {
   formatCharacterGenesisReport,
+  formatFullLifeReport,
   formatSimulationCliOutput,
   parseSimulationCliArgs,
   runCharacterGenesisSimulation,
+  runFullLifeSimulation,
 } from "./cli.ts"
 
 describe("parseSimulationCliArgs", () => {
@@ -40,6 +42,15 @@ describe("parseSimulationCliArgs", () => {
     [["character-genesis", "--wat"], "未知参数"],
   ] as const)("拒绝非法参数 %j", (args, message) => {
     expect(() => parseSimulationCliArgs(args)).toThrow(message)
+  })
+
+  it("full-life 使用独立的轻量默认值（单局成本高）", () => {
+    expect(parseSimulationCliArgs(["full-life"])).toEqual({
+      scenario: "full-life",
+      runs: 1_000,
+      seed: "full-life-v1",
+      json: false,
+    })
   })
 })
 
@@ -85,5 +96,50 @@ describe("Character Genesis CLI", () => {
     expect(JSON.parse(output)).toEqual(report)
     expect(output).not.toContain("Duration")
     expect(output).not.toContain("Runs/sec")
+  })
+})
+
+describe("Full Life CLI（投胎 → 人生 → 死亡闭环）", () => {
+  it("运行真实 Runner：全部寿终、事件与境界统计齐全", () => {
+    const report = runFullLifeSimulation({ runs: 30, seed: "cli-full-life-test" })
+    const output = formatFullLifeReport(report, { durationMs: 25, runsPerSecond: 1_200 })
+
+    expect(report.scenarioId).toBe("full-life")
+    expect(report.result.total).toBe(30)
+    // 固定寿命 80：所有样本死于 80 岁、死因 old_age
+    expect(report.result.deathAge).toMatchObject({ count: 30, min: 80, max: 80 })
+    expect(report.result.deathCause.old_age).toEqual({ count: 30, rate: 1 })
+    expect(report.result.eventTotals["ordinary_day"]).toBeGreaterThan(0)
+    expect(Object.values(report.result.finalRealm).reduce((sum, e) => sum + e.count, 0)).toBe(30)
+
+    expect(output).toContain("Simulation: full-life")
+    expect(output).toContain("Runs: 30")
+    expect(output).toContain("Seed: cli-full-life-test")
+    expect(output).toContain("Death")
+    expect(output).toContain("Old Age  100.00% (30)")
+    expect(output).toContain("Final Realm")
+    expect(output).toContain("Breakthroughs & Cultivation")
+    expect(output).toContain("Events (total across runs)")
+    expect(output).toContain("Realm by Element")
+    expect(output).toContain("Duration: 25.00 ms")
+  })
+
+  it("同 seed + runs ⇒ 完全相同的 report（确定性闭环）", () => {
+    const runA = runFullLifeSimulation({ runs: 20, seed: "determinism" })
+    const runB = runFullLifeSimulation({ runs: 20, seed: "determinism" })
+
+    expect(runA).toEqual(runB)
+  })
+
+  it("json 模式输出可还原 report", () => {
+    const options = parseSimulationCliArgs(["full-life", "--runs", "10", "--seed", "fl-json", "--json"])
+    const report = runFullLifeSimulation(options)
+    const output = formatSimulationCliOutput(options, report, {
+      durationMs: 25,
+      runsPerSecond: 400,
+    })
+
+    expect(JSON.parse(output)).toEqual(report)
+    expect(output).not.toContain("Duration")
   })
 })

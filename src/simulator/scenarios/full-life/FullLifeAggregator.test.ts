@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest"
+import { fullLifeAggregator } from "./FullLifeAggregator.ts"
+import type { FullLifeSample, FullLifeSimulationResult } from "./FullLifeTypes.ts"
+import type { SimulationRunContext } from "../../core/SimulationTypes.ts"
+
+function contextAt(runIndex: number): SimulationRunContext {
+  return { runIndex, seed: 42 + runIndex }
+}
+
+function sample(overrides: Partial<FullLifeSample> = {}): FullLifeSample {
+  return {
+    mainRootElement: "WOOD",
+    deathAge: 80,
+    deathCause: "old_age",
+    finalRealm: "fanren",
+    finalStage: "fanren",
+    finalPhase: null,
+    finalExp: 120,
+    stageBreakthroughs: 0,
+    phaseBreakthroughs: 0,
+    eventCounts: { ordinary_day: 50 },
+    ...overrides,
+  }
+}
+
+/** 便捷入口：逐条 add 后 finalize */
+function aggregate(samples: readonly FullLifeSample[]): FullLifeSimulationResult {
+  const state = fullLifeAggregator.create()
+  samples.forEach((item, index) => fullLifeAggregator.add(state, item, contextAt(index)))
+  return fullLifeAggregator.finalize === undefined
+    ? state
+    : fullLifeAggregator.finalize(state)
+}
+
+describe("fullLifeAggregator", () => {
+  it("空样本 ⇒ total 0、rate 全 0（不产生 NaN）", () => {
+    const result = aggregate([])
+
+    expect(result.total).toBe(0)
+    expect(result.deathCause.old_age).toEqual({ count: 0, rate: 0 })
+    expect(result.finalRealm).toEqual({})
+  })
+
+  it("total / deathAge / finalExp 聚合正确", () => {
+    const result = aggregate([
+      sample({ deathAge: 80, finalExp: 100 }),
+      sample({ deathAge: 80, finalExp: 200 }),
+    ])
+
+    expect(result.total).toBe(2)
+    expect(result.deathAge).toMatchObject({ count: 2, min: 80, max: 80, average: 80 })
+    expect(result.finalExp).toMatchObject({ count: 2, min: 100, max: 200, average: 150 })
+  })
+
+  it("finalRealm 动态键计数，rate 以 total 为分母", () => {
+    const result = aggregate([
+      sample({ finalRealm: "fanren" }),
+      sample({ finalRealm: "lianqi:chuqi" }),
+      sample({ finalRealm: "fanren" }),
+    ])
+
+    expect(result.finalRealm["fanren"]).toEqual({ count: 2, rate: 2 / 3 })
+    expect(result.finalRealm["lianqi:chuqi"]).toEqual({ count: 1, rate: 1 / 3 })
+  })
+
+  it("eventTotals 跨局累计（不折算 rate）", () => {
+    const result = aggregate([
+      sample({ eventCounts: { ordinary_day: 50, basic_cultivation: 10 } }),
+      sample({ eventCounts: { ordinary_day: 30 } }),
+    ])
+
+    expect(result.eventTotals).toEqual({ ordinary_day: 80, basic_cultivation: 10 })
+  })
+
+  it("realmByElement 交叉：rate 以该主灵根人数为分母", () => {
+    const result = aggregate([
+      sample({ mainRootElement: "WOOD", finalRealm: "fanren" }),
+      sample({ mainRootElement: "WOOD", finalRealm: "lianqi:chuqi" }),
+      sample({ mainRootElement: "FIRE", finalRealm: "fanren" }),
+    ])
+
+    expect(result.realmByElement.WOOD["fanren"]).toEqual({ count: 1, rate: 0.5 })
+    expect(result.realmByElement.WOOD["lianqi:chuqi"]).toEqual({ count: 1, rate: 0.5 })
+    expect(result.realmByElement.FIRE["fanren"]).toEqual({ count: 1, rate: 1 })
+    // 未出现的元素组为空表（而非 undefined）
+    expect(result.realmByElement.WATER).toEqual({})
+  })
+
+  it("deathCause 全死因行都有（即使某死因零样本）", () => {
+    const result = aggregate([sample({ deathCause: "old_age" })])
+
+    expect(result.deathCause.old_age).toEqual({ count: 1, rate: 1 })
+  })
+})

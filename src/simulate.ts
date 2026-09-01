@@ -3,12 +3,16 @@ import {
   formatSimulationCliOutput,
   parseSimulationCliArgs,
   runCharacterGenesisSimulation,
+  runFullLifeSimulation,
 } from "./simulator/cli.ts"
 
 function main(): void {
   const options = parseSimulationCliArgs(process.argv.slice(2))
   const startedAt = performance.now()
-  const report = runCharacterGenesisSimulation(options)
+  const report =
+    options.scenario === "full-life"
+      ? runFullLifeSimulation(options)
+      : runCharacterGenesisSimulation(options)
   const durationMs = performance.now() - startedAt
 
   console.log(formatSimulationCliOutput(options, report, {
