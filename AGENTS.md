@@ -6,6 +6,7 @@
 
 - 纯前端、单机、文字 Roguelike，修仙题材。
 - 类似《人生重开模拟器》的事件驱动型
+- **不设计玩家抉择事件**：人生事件只由引擎依据 seed、当前状态与数据表自动调度并结算；不得加入事件选项、待决选择状态或要求玩家选择剧情分支的命令。UI 只展示事件及其自动结算结果。
 - 零后端、零网络请求：禁止 fetch / XMLHttpRequest / WebSocket；数据本地存储（localStorage + JSON 导入导出）。
 - 桌面浏览器优先，键鼠操作，单局死亡重开（Roguelike 局内进程，死亡即清档重开）。
 
@@ -82,7 +83,7 @@ src/
 
 ## 7. Git 约定
 
-- `main` 为主干；功能分支 `feat/xxx`、修复分支 `fix/xxx`，验证通过后合回 main。
+- `main` 为主干；目前处于快速迭代状态，所有改动直接在`main`主干上进行。
 - Conventional Commits：`feat` / `fix` / `docs` / `chore` / `test` / `refactor`，描述用中文，如 `feat: 增加炼气期突破判定`。
 - 一次提交只做一件事；不相关的改动拆开提交。
 - 提交前本地验证：`vitest run` + `tsc --noEmit` 全绿。
