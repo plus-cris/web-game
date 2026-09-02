@@ -1,6 +1,7 @@
 import { createRngState } from "./rng/RngState.ts"
 import type { RngState } from "./rng/RngState.ts"
 import type { CharacterInnateProfile } from "./CharacterProfile.ts"
+import type { WorldState } from "./world/world.types.ts"
 import { RESOURCE_CONFIG } from "../data/resources.ts"
 import { RESOURCE_IDS } from "./resources/resource.types.ts"
 import type { ResourceId, ResourcesConfig } from "./resources/resource.types.ts"
@@ -112,6 +113,11 @@ export type GameFlags = Record<string, boolean>
 export interface GameState {
   time: GameTime
   player: CharacterState
+  /**
+   * 世界事实（v0.13）：灵气浓度 + 世界背景，投胎链一次抽取、
+   * 整局不变、随存档序列化；时间推进 / 突破 / 恢复存档不得重随。
+   */
+  world: WorldState
   /** 随机源状态，随存档序列化；缺少它则局面不完整、无法复现 */
   rng: RngState
   eventHistory: EventHistoryState
@@ -125,12 +131,18 @@ export interface GameState {
  * 本函数只接收结算结果：不读 LifeConfig、不消耗 RNG。
  */
 export interface InitialStateOptions {
-  /** 人生 RNG 的种子（投胎与寿元抽取消耗后的状态也经此处传入） */
+  /** 人生 RNG 的种子（投胎、寿元与世界抽取消耗后的状态也经此处传入） */
   seed: number
   /** 先天命格：由投胎系统生成或测试 fixture 提供 */
   innate: CharacterInnateProfile
   /** 已结算的初始寿元：开局时即 naturalLifespan === lifespanLimit */
   naturalLifespan: number
+  /**
+   * 世界事实（v0.13 必填）：由投胎链抽取（generateWorld）或测试
+   * fixture 提供。本函数只接收结算结果：不读世界表、不消耗 RNG——
+   * 与寿元同一约定，恢复存档时原样回填、不得重新随机。
+   */
+  world: WorldState
   /** 提供时覆盖默认资源内容表（测试注入小上下限验证截断） */
   resources?: ResourcesConfig
 }
@@ -146,7 +158,7 @@ function createInitialResources(config: ResourcesConfig): Record<ResourceId, num
 }
 
 export function createInitialState(options: InitialStateOptions): GameState {
-  const { seed, innate, naturalLifespan } = options
+  const { seed, innate, naturalLifespan, world } = options
   const resources = options.resources ?? RESOURCE_CONFIG
   if (!Number.isInteger(naturalLifespan) || naturalLifespan <= 0) {
     throw new RangeError(`naturalLifespan 必须为正有限整数，收到 ${naturalLifespan}`)
@@ -170,6 +182,7 @@ export function createInitialState(options: InitialStateOptions): GameState {
       },
       acquired: { resources: createInitialResources(resources) },
     },
+    world,
     rng: createRngState(seed),
     eventHistory: { occurrences: {} },
     flags: {},

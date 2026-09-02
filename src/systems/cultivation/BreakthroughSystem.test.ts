@@ -7,6 +7,7 @@ import type { CultivationConfig } from "./cultivation.types.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
 import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
+import { createTestWorld } from "../../testing/worldFixtures.ts"
 
 const CONFIG = {
   stages: [
@@ -30,7 +31,7 @@ const CONFIG = {
 
 function stateAt(stage: string, phase: string | null, exp: number, seed = 1): GameState {
   return {
-    ...createInitialState({ naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
+    ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
     player: {
       id: "player",
       age: 20,

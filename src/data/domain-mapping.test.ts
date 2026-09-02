@@ -25,6 +25,7 @@ import { fullLifeScenario } from "../simulator/scenarios/full-life/FullLifeScena
 import { FULL_LIFE_DEATH_CAUSES } from "../simulator/scenarios/full-life/FullLifeTypes.ts"
 import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import type { MajorBreakthroughStrategy } from "../systems/cultivation/cultivation.types.ts"
+import { createTestWorld } from "../testing/worldFixtures.ts"
 
 /** 锁定寿元的测试 LifeConfig：偏移与体质系数归零，寿元恒等于 n */
 function fixedLife(n: number): LifeConfig {
@@ -132,12 +133,12 @@ describe("修炼境界领域值（中文）", () => {
   })
 
   it("createInitialState 默认从 凡人:根基 起步（stage=凡人, phase=null）", () => {
-    const state = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
+    const state = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
     expect(state.player.cultivation).toEqual({ stage: "凡人", phase: null, exp: 0 })
   })
 
   it("凡人突破成功后进入 炼气·初期（stage=炼气, phase=初期）", () => {
-    const base = createInitialState({ naturalLifespan: 80, seed: 11, innate: createTestInnateProfile() })
+    const base = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 11, innate: createTestInnateProfile() })
     const alwaysSucceed: MajorBreakthroughStrategy = { decide: () => true }
     const engine = new GameEngine(
       {
@@ -190,7 +191,7 @@ describe("后天资源领域值（中文，v0.9）", () => {
   })
 
   it("createInitialState 默认落表：acquired.resources 与配置初值一致", () => {
-    const state = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
+    const state = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
     expect(state.player.acquired.resources).toEqual({ 气血: 100, 灵石: 0, 声望: 0, 真气: 0 })
   })
 })

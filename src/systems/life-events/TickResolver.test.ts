@@ -12,6 +12,7 @@ import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import type { DomainEvent } from "../../engine/DomainEvent.ts"
 import { deepFreeze } from "../../testing/deepFreeze.ts"
 import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
+import { createTestWorld } from "../../testing/worldFixtures.ts"
 
 /** 固定序列的桩 RNG，附带消耗计数用于断言随机消耗模式 */
 class StubRng implements RandomSource {
@@ -35,7 +36,7 @@ class StubRng implements RandomSource {
 
 function stateAt(age: number, exp = 0): GameState {
   return {
-    ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
+    ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
     time: { year: age },
     player: {
       id: "player",
@@ -407,7 +408,7 @@ describe("resolveTick 终局中断（v0.5 character.died）", () => {
   }
 
   function stateAtLife(age: number, lifespan: number): GameState {
-    const base = createInitialState({ seed: 1, innate: createTestInnateProfile(), naturalLifespan: lifespan })
+    const base = createInitialState({ world: createTestWorld(), seed: 1, innate: createTestInnateProfile(), naturalLifespan: lifespan })
     return {
       ...base,
       time: { year: age },

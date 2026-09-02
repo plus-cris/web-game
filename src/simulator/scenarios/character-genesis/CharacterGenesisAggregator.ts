@@ -1,5 +1,9 @@
 import { ATTRIBUTE_KEYS, ELEMENTS } from "../../../data/reincarnation.ts"
 import type { Affinity, Element } from "../../../engine/CharacterProfile.ts"
+import {
+  QI_CONCENTRATION_IDS,
+  WORLD_BACKGROUND_IDS,
+} from "../../../engine/world/world.types.ts"
 import type { SimulationAggregator } from "../../core/SimulationTypes.ts"
 import { addNumericValue, createNumericSummary } from "../../stats/NumericSummary.ts"
 import {
@@ -45,6 +49,30 @@ function createAffinitySummaries(): Record<keyof Affinity, ReturnType<typeof cre
   return Object.fromEntries(entries) as Record<keyof Affinity, ReturnType<typeof createNumericSummary>>
 }
 
+function createQiConcentrationDistribution(): Record<
+  (typeof QI_CONCENTRATION_IDS)[number],
+  CountRate
+> {
+  const entries = QI_CONCENTRATION_IDS.map((id) => [id, createCountRate()] as const)
+  // 收窄依据：QI_CONCENTRATION_IDS 是 QiConcentrationId 的全量表
+  return Object.fromEntries(entries) as Record<
+    (typeof QI_CONCENTRATION_IDS)[number],
+    CountRate
+  >
+}
+
+function createBackgroundDistribution(): Record<
+  (typeof WORLD_BACKGROUND_IDS)[number],
+  CountRate
+> {
+  const entries = WORLD_BACKGROUND_IDS.map((id) => [id, createCountRate()] as const)
+  // 收窄依据：WORLD_BACKGROUND_IDS 是 WorldBackgroundId 的全量表
+  return Object.fromEntries(entries) as Record<
+    (typeof WORLD_BACKGROUND_IDS)[number],
+    CountRate
+  >
+}
+
 function createResult(): CharacterGenesisSimulationResult {
   return {
     total: 0,
@@ -72,6 +100,9 @@ function createResult(): CharacterGenesisSimulationResult {
     affinityTotal: createNumericSummary(),
     naturalLifespan: createNumericSummary(),
     lifespanByConstitution: {},
+    qiConcentrationDistribution: createQiConcentrationDistribution(),
+    backgroundDistribution: createBackgroundDistribution(),
+    finalMultiplierBps: createNumericSummary(),
   }
 }
 
@@ -108,6 +139,10 @@ export const characterGenesisAggregator = {
     entry.runs++
     entry.totalLifespan += sample.naturalLifespan
     state.lifespanByConstitution[constitutionKey] = entry
+    // v0.13：世界两维度分布 + 主灵根假想功法倍率
+    state.qiConcentrationDistribution[sample.world.qiConcentrationId].count++
+    state.backgroundDistribution[sample.world.backgroundId].count++
+    addNumericValue(state.finalMultiplierBps, sample.finalMultiplierBps)
   },
   finalize(state) {
     for (const element of ELEMENTS) {
@@ -125,6 +160,13 @@ export const characterGenesisAggregator = {
     }
     for (const entry of Object.values(state.lifespanByConstitution)) {
       entry.averageLifespan = entry.runs === 0 ? 0 : entry.totalLifespan / entry.runs
+    }
+    // v0.13：世界两维度 rate 以 total 为分母
+    for (const id of QI_CONCENTRATION_IDS) {
+      setRate(state.qiConcentrationDistribution[id], state.total)
+    }
+    for (const id of WORLD_BACKGROUND_IDS) {
+      setRate(state.backgroundDistribution[id], state.total)
     }
     return state
   },

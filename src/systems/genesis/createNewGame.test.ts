@@ -3,8 +3,12 @@ import { createNewGame } from "./createNewGame.ts"
 import { generateCharacterGenesis } from "./generateCharacterGenesis.ts"
 import { reincarnate } from "../reincarnation/reincarnation.ts"
 import { calculateInitialLifespan } from "../life/calculateInitialLifespan.ts"
+import { generateWorld } from "../world/generateWorld.ts"
 import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
+import { GameEngine } from "../../engine/GameEngine.ts"
 import { LIFE_CONFIG } from "../../data/life.ts"
+import { WORLD_CONFIG } from "../../data/world.ts"
+import type { WorldTablesConfig } from "../../engine/world/world.types.ts"
 import type { LifeConfig } from "../life/life.types.ts"
 
 /** 锁定寿元的测试 LifeConfig：偏移与体质系数归零，寿元恒等于 n */
@@ -28,13 +32,15 @@ describe("createNewGame", () => {
     expect(state.player.innate).toEqual(expected)
   })
 
-  it("人生 RNG 从寿元抽取消耗后的状态起步（一条连续命运流）", () => {
+  it("人生 RNG 从寿元与世界抽取消耗后的状态起步（一条连续命运流）", () => {
     const state = createNewGame({ seed: 20260901 })
 
     // 手动复算：投胎消耗 + 寿元抽取恰好一次 rng.int(-5, 5)
+    // + 世界抽取恰好两次 next()（v0.13）
     const rng = new SeededRandom(20260901)
     const innate = reincarnate(rng)
     calculateInitialLifespan(innate.attributes.constitution, rng, LIFE_CONFIG)
+    generateWorld(rng)
 
     expect(state.rng.state).toBe(rng.getState())
     expect(state.rng.state).not.toBe(new SeededRandom(20260901).getState())
@@ -102,5 +108,82 @@ describe("createNewGame", () => {
     const state = createNewGame({ seed: 7 })
     const restored: typeof state = JSON.parse(JSON.stringify(state))
     expect(restored).toEqual(state)
+  })
+
+  it("v0.13 回归锁：同 seed 下 v0.12 的八字 / 属性 / 亲和度 / 寿元保持不变", () => {
+    // 世界抽取在投胎与寿元之后，只整体移动人生事件流，
+    // 不得影响已生成的先天命格与寿元（v0.12 口径的向后兼容）
+    const state = createNewGame({ seed: 314159 })
+    const rng = new SeededRandom(314159)
+    const innate = reincarnate(rng)
+    const lifespan = calculateInitialLifespan(
+      innate.attributes.constitution,
+      rng,
+      LIFE_CONFIG,
+    )
+
+    expect(state.player.innate).toEqual(innate)
+    expect(state.player.life.naturalLifespan).toBe(lifespan.total)
+  })
+})
+
+describe("createNewGame 世界生成（v0.13）", () => {
+  it("world 写入 GameState 根级，且与生产链手动复算一致", () => {
+    const state = createNewGame({ seed: 20260901 })
+
+    const rng = new SeededRandom(20260901)
+    const { world } = generateCharacterGenesis(rng)
+
+    expect(state.world).toEqual(world)
+  })
+
+  it("同 seed ⇒ 完全相同的世界；不同 seed ⇒ 世界维度出现多档", () => {
+    expect(createNewGame({ seed: 42 }).world).toEqual(createNewGame({ seed: 42 }).world)
+
+    const concentrations = new Set<string>()
+    const backgrounds = new Set<string>()
+    for (let seed = 1; seed <= 100; seed++) {
+      const { world } = createNewGame({ seed })
+      concentrations.add(world.qiConcentrationId)
+      backgrounds.add(world.backgroundId)
+    }
+    // 大样本下两类维度均不应坍缩到单档（生产表权重 10/20/40/20/10）
+    expect(concentrations.size).toBeGreaterThan(1)
+    expect(backgrounds.size).toBeGreaterThan(1)
+  })
+
+  it("时间推进与突破不重随世界（world 整局不变）", () => {
+    const engine = new GameEngine(createNewGame({ seed: 123 }))
+    const before = engine.currentState.world
+
+    const advanced = engine.dispatch({ type: "time.advance", amount: 5 })
+    expect(advanced.state.world).toEqual(before)
+
+    const attempted = engine.dispatch({ type: "cultivation.breakthrough" })
+    expect(attempted.state.world).toEqual(before)
+  })
+
+  it("含 world 的 GameState 可 JSON 往返（恢复存档不重随）", () => {
+    const state = createNewGame({ seed: 7 })
+    const restored: typeof state = JSON.parse(JSON.stringify(state))
+    expect(restored.world).toEqual(state.world)
+    expect(restored.world.qiConcentrationId).toBe(state.world.qiConcentrationId)
+    expect(restored.world.backgroundId).toBe(state.world.backgroundId)
+  })
+
+  it("支持注入小型世界表（权重收敛到单档）", () => {
+    const pinned: WorldTablesConfig = {
+      qiConcentration: {
+        灵气枯竭: { weight: 1, speedBonusBps: -2000, speedCapBonusBps: -3000 },
+        灵气稀薄: { weight: 0, speedBonusBps: -1000, speedCapBonusBps: -1500 },
+        灵气平常: { weight: 0, speedBonusBps: 0, speedCapBonusBps: 0 },
+        灵气浓郁: { weight: 0, speedBonusBps: 1000, speedCapBonusBps: 1500 },
+        灵气极盛: { weight: 0, speedBonusBps: 2000, speedCapBonusBps: 3000 },
+      },
+      background: WORLD_CONFIG.background,
+    }
+
+    const state = createNewGame({ seed: 1, world: pinned })
+    expect(state.world.qiConcentrationId).toBe("灵气枯竭")
   })
 })

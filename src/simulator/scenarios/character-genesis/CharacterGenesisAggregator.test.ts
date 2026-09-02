@@ -94,6 +94,8 @@ describe("characterGenesisAggregator", () => {
       sameElementCount: 4,
       affinity: { wood: 1200, fire: 600, earth: -300, metal: -150, water: 300 },
       naturalLifespan: 85,
+      world: { qiConcentrationId: "灵气极盛", backgroundId: "黄金大世" },
+      finalMultiplierBps: 17800,
     })
     const state = characterGenesisAggregator.create()
 
@@ -135,6 +137,8 @@ describe("characterGenesisAggregator", () => {
       sameElementCount: 4,
       affinity: { wood: 1200, fire: 600, earth: -300, metal: -150, water: 300 },
       naturalLifespan: 85,
+      world: { qiConcentrationId: "灵气极盛", backgroundId: "黄金大世" },
+      finalMultiplierBps: 17800,
     })
   })
 
@@ -172,5 +176,23 @@ describe("characterGenesisAggregator", () => {
       // 随机偏移 ∈ [-5,5] ⇒ 组均值 = 70 + 体质 ± 5 的抽样波动
       expect(Math.abs(entry.averageLifespan - (70 + constitution))).toBeLessThanOrEqual(5)
     }
+  })
+
+  it("v0.13：世界两维度分布合计恒等于 total，倍率统计 count 一致", () => {
+    const { result } = runGenesisSimulation()
+
+    expect(sumCounts(result.qiConcentrationDistribution)).toBe(1_000)
+    expect(sumCounts(result.backgroundDistribution)).toBe(1_000)
+    for (const entry of Object.values(result.qiConcentrationDistribution)) {
+      expect(entry.rate).toBe(entry.count / result.total)
+    }
+    for (const entry of Object.values(result.backgroundDistribution)) {
+      expect(entry.rate).toBe(entry.count / result.total)
+    }
+
+    // 主灵根假想功法倍率：落在最差 5800 与最佳 17800 的理论边界内
+    expect(result.finalMultiplierBps.count).toBe(1_000)
+    expect(result.finalMultiplierBps.min).toBeGreaterThanOrEqual(5800)
+    expect(result.finalMultiplierBps.max).toBeLessThanOrEqual(17800)
   })
 })

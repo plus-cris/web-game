@@ -7,10 +7,11 @@ import { LIFE_EVENT_POOLS } from "../data/life-events.ts"
 import type { DomainEvent } from "./DomainEvent.ts"
 import type { Effect } from "./effects/Effect.ts"
 import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPoolDefinition.ts"
+import { createTestWorld } from "../testing/worldFixtures.ts"
 
 function initialStateAtAge10(seed: number, flags: Record<string, boolean> = {}) {
   return {
-    ...createInitialState({ naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
+    ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
     time: { year: 10 },
     player: {
       id: "player",

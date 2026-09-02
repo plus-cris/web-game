@@ -5,6 +5,7 @@ import { createInitialState } from "../engine/GameState.ts"
 import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import type { RandomSource } from "../engine/rng/RandomSource.ts"
 import type { LifeEventDefinition } from "../systems/life-events/LifeEventDefinition.ts"
+import { createTestWorld } from "../testing/worldFixtures.ts"
 
 /** 可计数、可预置序列的桩 RNG */
 class CountingRng implements RandomSource {
@@ -53,7 +54,7 @@ function outcomesOf(poolId: string, eventId: string) {
 
 /** age 可调、功法 flag 可控的测试状态（intelligence 由 fixture 默认提供） */
 function stateWith(flags: Record<string, boolean>, age: number) {
-  const base = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
+  const base = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
   return {
     ...base,
     time: { year: age },

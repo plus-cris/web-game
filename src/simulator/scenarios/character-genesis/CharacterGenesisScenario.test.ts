@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { SeededRandom } from "../../../engine/rng/SeededRandom.ts"
 import { generateCharacterGenesis } from "../../../systems/genesis/generateCharacterGenesis.ts"
+import { calculatePracticeEfficiency } from "../../../systems/cultivation/practiceEfficiency.ts"
+import { CULTIVATION_EFFICIENCY_CONFIG } from "../../../data/cultivation-efficiency.ts"
 import { characterGenesisScenario } from "./CharacterGenesisScenario.ts"
 import type { CharacterGenesisGrade, CharacterGenesisTalentId } from "./CharacterGenesisTypes.ts"
 
@@ -19,6 +21,12 @@ describe("characterGenesisScenario", () => {
     const context = { runIndex: 7, seed }
     const productionResult = generateCharacterGenesis(new SeededRandom(seed))
     const sample = characterGenesisScenario.run(context, {})
+    const expectedEfficiency = calculatePracticeEfficiency({
+      affinity: productionResult.innate.affinity,
+      techniqueElement: productionResult.innate.mainRootElement,
+      world: productionResult.world,
+      baseSpeedCapBps: CULTIVATION_EFFICIENCY_CONFIG.defaultBaseSpeedCapBps,
+    })
 
     expect(sample).toEqual({
       mainRootElement: productionResult.innate.mainRootElement,
@@ -28,6 +36,8 @@ describe("characterGenesisScenario", () => {
       sameElementCount: productionResult.innate.sameElementCount,
       affinity: productionResult.innate.affinity,
       naturalLifespan: productionResult.initialLifespan.total,
+      world: productionResult.world,
+      finalMultiplierBps: expectedEfficiency.finalMultiplierBps,
     })
   })
 

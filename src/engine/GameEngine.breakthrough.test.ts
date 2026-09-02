@@ -6,6 +6,7 @@ import { SeededRandom } from "./rng/SeededRandom.ts"
 import { deepFreeze } from "../testing/deepFreeze.ts"
 import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import type { CultivationConfig } from "../systems/cultivation/cultivation.types.ts"
+import { createTestWorld } from "../testing/worldFixtures.ts"
 
 /**
  * 测试专用双境界配置：凡人（无 phase）→ 炼气（四 phase）。
@@ -58,7 +59,7 @@ function stateAtCultivation(
   exp: number,
 ): GameState {
   return {
-    ...createInitialState({ naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
+    ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
     player: {
       id: "player",
       age: 20,

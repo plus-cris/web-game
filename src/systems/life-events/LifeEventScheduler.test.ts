@@ -6,6 +6,7 @@ import { createInitialState } from "../../engine/GameState.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import { deepFreeze } from "../../testing/deepFreeze.ts"
 import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
+import { createTestWorld } from "../../testing/worldFixtures.ts"
 
 /** 固定序列的桩 RNG，附带消耗计数用于断言随机消耗模式 */
 class StubRng implements RandomSource {
@@ -29,7 +30,7 @@ class StubRng implements RandomSource {
 
 function stateAtAge(age: number) {
   return {
-    ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
+    ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
     time: { year: age },
     player: {
       id: "player",
@@ -143,7 +144,7 @@ describe("isLifeEventEligible（maxOccurrences / cooldown）", () => {
     occurrences: Record<string, { count: number; lastTriggeredAt: number }>,
   ) {
     return {
-      ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
+      ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
       time: { year },
       player: {
         id: "player",
@@ -242,7 +243,7 @@ describe("Scheduler 层 RNG 消耗契约（v0.6）", () => {
     occurrences: Record<string, { count: number; lastTriggeredAt: number }>,
   ) {
     return {
-      ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
+      ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
       time: { year },
       player: {
         id: "player",

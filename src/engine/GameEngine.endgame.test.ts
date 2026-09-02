@@ -9,6 +9,7 @@ import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPo
 import type { CultivationConfig } from "../systems/cultivation/cultivation.types.ts"
 import { deepFreeze } from "../testing/deepFreeze.ts"
 import { createTestInnateProfile } from "../testing/characterFixtures.ts"
+import { createTestWorld } from "../testing/worldFixtures.ts"
 
 /**
  * v0.5 寿终事件链的引擎级验收：
@@ -21,7 +22,7 @@ import { createTestInnateProfile } from "../testing/characterFixtures.ts"
  */
 
 function stateAtAge(seed: number, age: number, naturalLifespan: number): GameState {
-  const base = createInitialState({ seed, innate: createTestInnateProfile(), naturalLifespan })
+  const base = createInitialState({ world: createTestWorld(), seed, innate: createTestInnateProfile(), naturalLifespan })
   return {
     ...base,
     time: { year: age },

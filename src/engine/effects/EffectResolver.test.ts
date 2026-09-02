@@ -4,10 +4,11 @@ import { createInitialState } from "../GameState.ts"
 import { deepFreeze } from "../../testing/deepFreeze.ts"
 import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
 import type { ResourcesConfig } from "../resources/resource.types.ts"
+import { createTestWorld } from "../../testing/worldFixtures.ts"
 
 describe("resolveEffect", () => {
   it("cultivation.add 翻译为 cultivation.gained（characterId 取自当前状态）", () => {
-    const state = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
+    const state = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
     const events = resolveEffect(state, { type: "cultivation.add", amount: 10 })
     expect(events).toEqual([
       { type: "cultivation.gained", characterId: "player", amount: 10 },
@@ -15,13 +16,13 @@ describe("resolveEffect", () => {
   })
 
   it("Effect 不直接修改 State（冻结入参，翻译过程无 mutation）", () => {
-    const state = deepFreeze(createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }))
+    const state = deepFreeze(createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }))
     expect(() => resolveEffect(state, { type: "cultivation.add", amount: 20 })).not.toThrow()
     expect(state.player.cultivation.exp).toBe(0)
   })
 
   it("flag.set / flag.unset 翻译为对应 DomainEvent", () => {
-    const state = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
+    const state = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
     expect(resolveEffect(state, { type: "flag.set", key: "has_method" })).toEqual([
       { type: "flag.set", key: "has_method" },
     ])
@@ -33,7 +34,7 @@ describe("resolveEffect", () => {
   })
 
   it("character.die 翻译为 character.died，age / atYear 取结算时刻的 GameState", () => {
-    const base = createInitialState({ seed: 1, innate: createTestInnateProfile(), naturalLifespan: 80 })
+    const base = createInitialState({ world: createTestWorld(), seed: 1, innate: createTestInnateProfile(), naturalLifespan: 80 })
     const state = {
       ...base,
       time: { year: 37 },
@@ -51,7 +52,7 @@ describe("resolveEffect", () => {
   })
 
   it("resource.change 翻译为恰好一条 resource.changed（界内：appliedDelta === requestedDelta）", () => {
-    const state = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
+    const state = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
     const events = resolveEffect(state, { type: "resource.change", resource: "气血", amount: -15 })
     expect(events).toEqual([
       {
@@ -70,9 +71,9 @@ describe("resolveEffect", () => {
 
   it("resource.change 恰好落在界上 ⇒ appliedDelta 0 也产生一条事件", () => {
     const state = {
-      ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
+      ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
       player: {
-        ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }).player,
+        ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }).player,
         acquired: { resources: { 气血: 0, 灵石: 0, 声望: 0, 真气: 0 } },
       },
     }
@@ -96,7 +97,7 @@ describe("resolveEffect", () => {
       声望: { initial: 0, min: -100, max: 100 },
       真气: { initial: 0, min: 0, max: null },
     }
-    const state = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile(), resources })
+    const state = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile(), resources })
     const events = resolveEffect(
       state,
       { type: "resource.change", resource: "气血", amount: 50 },
@@ -117,7 +118,7 @@ describe("resolveEffect", () => {
 
   it("character.die 翻译不修改 State（冻结入参）", () => {
     const state = deepFreeze(
-      createInitialState({ seed: 1, innate: createTestInnateProfile(), naturalLifespan: 3 }),
+      createInitialState({ world: createTestWorld(), seed: 1, innate: createTestInnateProfile(), naturalLifespan: 3 }),
     )
     expect(() => resolveEffect(state, { type: "character.die", cause: "寿尽" })).not.toThrow()
     expect(state.player.life.status).toBe("alive")

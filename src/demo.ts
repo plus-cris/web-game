@@ -108,6 +108,8 @@ function main(): void {
 
   const cultivation = finalState.player.cultivation
   const resources = finalState.player.acquired.resources
+  // v0.13：一局一次的世界事实（投胎链抽取，整局不变）
+  console.log(`—— 世界：${finalState.world.qiConcentrationId} × ${finalState.world.backgroundId}`)
   console.log(
     `—— 模拟结束：${finalState.player.age} 岁，${cultivation.stage}${cultivation.phase ? `·${cultivation.phase}` : ""}，修为 ${cultivation.exp}，seed=20260901`,
   )

@@ -1,5 +1,9 @@
 import { ATTRIBUTE_KEYS, ELEMENTS } from "../data/reincarnation.ts"
 import type { Affinity, CharacterAttributes } from "../engine/CharacterProfile.ts"
+import {
+  QI_CONCENTRATION_IDS,
+  WORLD_BACKGROUND_IDS,
+} from "../engine/world/world.types.ts"
 import { runSimulation } from "./core/SimulationRunner.ts"
 import type { SimulationReport } from "./core/SimulationTypes.ts"
 import { characterGenesisAggregator } from "./scenarios/character-genesis/CharacterGenesisAggregator.ts"
@@ -223,6 +227,24 @@ export function formatCharacterGenesisReport(
       `  体质 ${constitution}  局数 ${entry.runs}  平均寿元 ${entry.averageLifespan.toFixed(2)}`,
     )
   }
+
+  // v0.13：世界参数两维度分布（投胎链抽取，权重 10/20/40/20/10）
+  lines.push("", "世界参数")
+  lines.push("  灵气浓度")
+  for (const id of QI_CONCENTRATION_IDS) {
+    lines.push(`    ${id}  ${formatCountRate(report.result.qiConcentrationDistribution[id])}`)
+  }
+  lines.push("  世界背景")
+  for (const id of WORLD_BACKGROUND_IDS) {
+    lines.push(`    ${id}  ${formatCountRate(report.result.backgroundDistribution[id])}`)
+  }
+
+  // v0.13：主灵根假想功法的修炼速度倍率（默认基础上限口径）
+  const multiplier = report.result.finalMultiplierBps
+  lines.push("", "修炼速度倍率（主灵根假想功法，默认基础上限）")
+  lines.push(
+    `  finalMultiplierBps  avg ${(multiplier.average / 10000).toFixed(4)}×  min ${(multiplier.min / 10000).toFixed(4)}×  max ${(multiplier.max / 10000).toFixed(4)}×`,
+  )
 
   if (timing !== undefined) {
     lines.push("", `耗时: ${timing.durationMs.toFixed(2)} ms`)

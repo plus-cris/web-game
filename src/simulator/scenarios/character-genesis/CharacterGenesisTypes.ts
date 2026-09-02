@@ -4,6 +4,11 @@ import type {
   CharacterAttributes,
   Element,
 } from "../../../engine/CharacterProfile.ts"
+import type {
+  QiConcentrationId,
+  WorldBackgroundId,
+  WorldState,
+} from "../../../engine/world/world.types.ts"
 
 export type CharacterGenesisConfig = Record<string, never>
 
@@ -26,6 +31,13 @@ export interface CharacterGenesisSample {
   affinity: Affinity
   /** v0.12：初始寿元（base ± 随机偏移 + 先天体质加成） */
   naturalLifespan: number
+  /** v0.13：本局世界事实（灵气浓度 + 世界背景，投胎链抽取） */
+  world: WorldState
+  /**
+   * v0.13：以主灵根为假想功法五行、默认基础上限（15000 BPS）结算的
+   * 最终修炼速度倍率（BPS）。观察口径——不建立功法持有状态。
+   */
+  finalMultiplierBps: number
 }
 
 /** 按先天体质分组的初始寿元统计（v0.12）；average 在 finalize 计算 */
@@ -63,4 +75,10 @@ export interface CharacterGenesisSimulationResult {
   naturalLifespan: NumericSummary
   /** v0.12：先天体质（十进制字符串键）→ 平均初始寿元 */
   lifespanByConstitution: Record<string, LifespanByConstitutionEntry>
+  /** v0.13：rate 以 total 为分母。 */
+  qiConcentrationDistribution: Record<QiConcentrationId, CountRate>
+  /** v0.13：rate 以 total 为分母。 */
+  backgroundDistribution: Record<WorldBackgroundId, CountRate>
+  /** v0.13：主灵根假想功法的最终修炼速度倍率分布（BPS） */
+  finalMultiplierBps: NumericSummary
 }

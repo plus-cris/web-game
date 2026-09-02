@@ -4,10 +4,11 @@ import type { DomainEvent } from "../../../engine/DomainEvent.ts"
 import { deepFreeze } from "../../../testing/deepFreeze.ts"
 import { createTestInnateProfile } from "../../../testing/characterFixtures.ts"
 import { runLifeSimulation } from "./runLifeSimulation.ts"
+import { createTestWorld } from "../../../testing/worldFixtures.ts"
 
 function initialStateAtAge10(seed: number) {
   return {
-    ...createInitialState({ naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
+    ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
     time: { year: 10 },
     player: {
       id: "player",
@@ -75,7 +76,7 @@ describe("runLifeSimulation", () => {
   })
 
   it("寿终年份立即停止：finalState 停在死亡年，事件流终于 character.died，无重复 GAME_ALREADY_ENDED", () => {
-    const base = createInitialState({ seed: 9, innate: createTestInnateProfile(), naturalLifespan: 26 })
+    const base = createInitialState({ world: createTestWorld(), seed: 9, innate: createTestInnateProfile(), naturalLifespan: 26 })
     const initialState = {
       ...base,
       time: { year: 10 },
@@ -100,7 +101,7 @@ describe("runLifeSimulation", () => {
 
   it("同 seed + 短寿命 ⇒ 相同死亡年份与完整事件流", () => {
     const makeInitial = () => {
-      const base = createInitialState({ seed: 5, innate: createTestInnateProfile(), naturalLifespan: 15 })
+      const base = createInitialState({ world: createTestWorld(), seed: 5, innate: createTestInnateProfile(), naturalLifespan: 15 })
       return { ...base, time: { year: 10 }, player: { ...base.player, age: 10 } }
     }
     const runA = runLifeSimulation({ initialState: makeInitial(), years: 30 })

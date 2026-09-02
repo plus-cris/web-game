@@ -6,6 +6,7 @@ import { createInitialState } from "../../engine/GameState.ts"
 import type { GameState } from "../../engine/GameState.ts"
 import { createTestAttributes, createTestInnateProfile } from "../../testing/characterFixtures.ts"
 import { deepFreeze } from "../../testing/deepFreeze.ts"
+import { createTestWorld } from "../../testing/worldFixtures.ts"
 
 /** 最小合法配置工厂：空 modifier + 下限 0 */
 function statsConfig(
@@ -16,7 +17,7 @@ function statsConfig(
 }
 
 function stateAtRealm(stage: string, phase: string | null): GameState {
-  const state = createInitialState({
+  const state = createInitialState({ world: createTestWorld(),
     naturalLifespan: 80,
     seed: 1,
     innate: createTestInnateProfile({ attributes: createTestAttributes({ constitution: 12, luck: 7 }) }),
@@ -28,7 +29,7 @@ function stateAtRealm(stage: string, phase: string | null): GameState {
 describe("aggregateCharacterAttributes：基础聚合（v0.11）", () => {
   it("无 modifier ⇒ 聚合结果等于先天五属性（数值与键序都一致）", () => {
     const innate = createTestAttributes({ constitution: 12, intelligence: 11, willpower: 10, charisma: 9, luck: 8 })
-    const state = createInitialState({ naturalLifespan: 80, seed: 3, innate: createTestInnateProfile({ attributes: innate }) })
+    const state = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 3, innate: createTestInnateProfile({ attributes: innate }) })
 
     const result = aggregateCharacterAttributes(state, statsConfig())
 
@@ -191,7 +192,7 @@ describe("aggregateCharacterAttributes：非法输入的失败方式", () => {
   it("先天属性非安全整数 ⇒ 抛 RangeError（防御运行期脏数据）", () => {
     const innate = createTestInnateProfile()
     innate.attributes.constitution = 10.5
-    const state = createInitialState({ naturalLifespan: 80, seed: 1, innate })
+    const state = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate })
 
     expect(() => aggregateCharacterAttributes(state, statsConfig())).toThrow(/先天属性 constitution/)
   })
