@@ -70,6 +70,21 @@ describe("fullLifeScenario（投胎 → 人生 → 死亡 单局）", () => {
     expect(sample.phaseBreakthroughs === 0 || sample.stageBreakthroughs > 0).toBe(true)
   })
 
+  it("v0.9：finalResources 三项齐全，与引擎终态一致且落在配置界内", () => {
+    const sample = fullLifeScenario.run(contextAt(0), { life: { lifespan: 60 } })
+
+    expect(Object.keys(sample.finalResources)).toEqual(["气血", "灵石", "声望"])
+    // 生产配置界内：气血 [0,100]、灵石 ≥0、声望 [-100,100]
+    expect(sample.finalResources["气血"]).toBeGreaterThanOrEqual(0)
+    expect(sample.finalResources["气血"]).toBeLessThanOrEqual(100)
+    expect(sample.finalResources["灵石"]).toBeGreaterThanOrEqual(0)
+    expect(sample.finalResources["声望"]).toBeGreaterThanOrEqual(-100)
+    expect(sample.finalResources["声望"]).toBeLessThanOrEqual(100)
+    // 同 seed 重跑与引擎终态一致（资源参与确定性闭环）
+    const again = fullLifeScenario.run(contextAt(0), { life: { lifespan: 60 } })
+    expect(again.finalResources).toEqual(sample.finalResources)
+  })
+
   it("v0.6：intelligence 为原始先天智力，顿悟计数 = 偶有所悟 事件计数", () => {
     const sample: FullLifeSample = fullLifeScenario.run(contextAt(0), { life: { lifespan: 60 } })
 

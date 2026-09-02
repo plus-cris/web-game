@@ -1,5 +1,6 @@
 import type { GameCommand } from "./GameCommand.ts"
 import type { DeathCause } from "./GameState.ts"
+import type { ResourceId } from "./resources/resource.types.ts"
 
 /**
  * DomainEvent 表示「已经发生的游戏事实」——不是剧情内容，也不是 UI 指令。
@@ -27,6 +28,22 @@ export interface CultivationGainedEvent {
   type: "cultivation.gained"
   characterId: string
   amount: number
+}
+
+/**
+ * 后天资源变化（v0.9）：一个 resource.change Effect 恰好产生一条。
+ * requestedDelta 是内容表申请值，appliedDelta 是按注入配置上下限
+ * 截断后的实际值（恰好落在界上时为 0）；applyEvent 只按 after 写入，
+ * 不重新计算规则——结算事实一旦发生即不可变。
+ */
+export interface ResourceChangedEvent {
+  type: "resource.changed"
+  characterId: string
+  resource: ResourceId
+  before: number
+  requestedDelta: number
+  appliedDelta: number
+  after: number
 }
 
 /**
@@ -123,6 +140,7 @@ export type DomainEvent =
   | LifeEventTriggeredEvent
   | LifeEventOutcomeResolvedEvent
   | CultivationGainedEvent
+  | ResourceChangedEvent
   | CultivationBreakthroughAttemptedEvent
   | CultivationPhaseAdvancedEvent
   | CultivationStageAdvancedEvent

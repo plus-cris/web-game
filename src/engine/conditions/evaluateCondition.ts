@@ -45,6 +45,11 @@ export function evaluateCondition(
         disturbanceRate: condition.disturbanceRate,
         rng,
       }).passed
+    case "resource.at_least":
+      // 后天资源门槛（v0.9）：只读 acquired.resources，零 RNG 消耗
+      return state.player.acquired.resources[condition.resource] >= condition.value
+    case "resource.at_most":
+      return state.player.acquired.resources[condition.resource] <= condition.value
   }
 }
 

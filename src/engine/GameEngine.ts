@@ -15,6 +15,9 @@ import {
 } from "../systems/cultivation/BreakthroughSystem.ts"
 import { validateCultivationConfig } from "../systems/cultivation/validateCultivationConfig.ts"
 import { validateLifeEventPools } from "../systems/life-events/validateLifeEventPools.ts"
+import type { ResourcesConfig } from "./resources/resource.types.ts"
+import { RESOURCE_CONFIG } from "../data/resources.ts"
+import { validateResourcesConfig } from "./resources/validateResourcesConfig.ts"
 
 export interface DispatchResult {
   state: GameState
@@ -45,12 +48,17 @@ export interface CultivationRuntimeOptions {
  * v0.5 终局：tick 内 character.died 落地后 resolveTick 返回 terminated，
  * 本命令的剩余 tick 立即作废；此后一切推进类命令统一 GAME_ALREADY_ENDED。
  * 引擎不自行判断 age >= lifespan——寿命规则完全由 terminal 事件池表达。
+ *
+ * v0.9 资源：resources 配置构造时注入并校验（非法即抛），经
+ * resolveTick → LifeEventResolver → resolveEffect 决定 resource.change
+ * 的上下限截断；initialState 的资源初值则来自 createInitialState 的配置。
  */
 export class GameEngine {
   private state: GameState
   private readonly pools: readonly LifeEventPoolDefinition[]
   private readonly cultivationConfig: CultivationConfig
   private readonly cultivationStrategy: MajorBreakthroughStrategy
+  private readonly resources: ResourcesConfig
   /** 构造时校验一次并缓存；非法配置下突破命令统一返回 CONFIG_INVALID */
   private readonly cultivationConfigErrors: readonly string[]
 
@@ -58,15 +66,21 @@ export class GameEngine {
     initialState: GameState,
     pools: readonly LifeEventPoolDefinition[] = LIFE_EVENT_POOLS,
     cultivation: CultivationRuntimeOptions = { config: CULTIVATION_CONFIG },
+    resources: ResourcesConfig = RESOURCE_CONFIG,
   ) {
     const lifeEventPoolErrors = validateLifeEventPools(pools)
     if (lifeEventPoolErrors.length > 0) {
       throw new RangeError(`人生事件配置非法：${lifeEventPoolErrors.join("；")}`)
     }
+    const resourceConfigErrors = validateResourcesConfig(resources)
+    if (resourceConfigErrors.length > 0) {
+      throw new RangeError(`资源配置非法：${resourceConfigErrors.join("；")}`)
+    }
     this.state = initialState
     this.pools = pools
     this.cultivationConfig = cultivation.config
     this.cultivationStrategy = cultivation.strategy ?? probabilityMajorBreakthrough
+    this.resources = resources
     this.cultivationConfigErrors = validateCultivationConfig(cultivation.config)
   }
 
@@ -123,7 +137,7 @@ export class GameEngine {
         events.push(event)
       }
 
-      const tickResult = resolveTick(state, this.pools, rng)
+      const tickResult = resolveTick(state, this.pools, rng, this.resources)
       state = tickResult.state
       events.push(...tickResult.events)
       if (tickResult.terminated) {

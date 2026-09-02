@@ -21,6 +21,12 @@ import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPo
  *
  * v0.7 将四条既有事件迁移为非阻塞自动 Outcome：体质/幸运/魅力/意志
  * 均以 value 10、disturbanceRate 0.15 判定，失败走末位无条件 fallback。
+ *
+ * v0.9 后天资源与自动因果链：杂役磨砺 赚灵石耗气血 →
+ *   静养生息（气血 ≤60 时恢复，cooldown）与 坊市购药（功法 + 灵石 ≥20
+ *   时换修为，cooldown）由资源状态自动解锁；古迹奇遇 按 Outcome 增声望
+ *   → 同道指点（声望 ≥50 时获得修为，cooldown）。resource 条件全部
+ *   确定性判定、零 RNG 消耗；资源上下限在 data/resources.ts。
  * 数据表须 satisfies 显式表类型（AGENTS.md §3c）。
  */
 export const LIFE_EVENT_POOLS = [
@@ -108,6 +114,15 @@ export const LIFE_EVENT_POOLS = [
         weight: 20,
         effects: [{ type: "cultivation.add", amount: 20 }],
       },
+      {
+        // v0.9 因果链出口之一：声望攒够后，同道主动上门指点换修为。
+        // resource.at_least 是确定性条件——资格检查零 RNG 消耗
+        id: "同道指点",
+        conditions: [{ type: "resource.at_least", resource: "声望", value: 50 }],
+        cooldown: 3,
+        weight: 30,
+        effects: [{ type: "cultivation.add", amount: 12 }],
+      },
     ],
   },
   {
@@ -123,6 +138,7 @@ export const LIFE_EVENT_POOLS = [
         effects: [],
       },
       {
+        // v0.9 因果链起点：杂役赚灵石、耗气血——早期事件改变后天资源
         id: "杂役磨砺",
         conditions: [],
         weight: 30,
@@ -137,13 +153,43 @@ export const LIFE_EVENT_POOLS = [
                 disturbanceRate: 0.15,
               },
             ],
-            effects: [{ type: "cultivation.add", amount: 3 }],
+            effects: [
+              { type: "cultivation.add", amount: 3 },
+              { type: "resource.change", resource: "灵石", amount: 4 },
+              { type: "resource.change", resource: "气血", amount: -4 },
+            ],
           },
           {
             id: "勉强完成",
             conditions: [],
-            effects: [{ type: "cultivation.add", amount: 1 }],
+            effects: [
+              { type: "cultivation.add", amount: 1 },
+              { type: "resource.change", resource: "灵石", amount: 2 },
+              { type: "resource.change", resource: "气血", amount: -6 },
+            ],
           },
+        ],
+      },
+      {
+        // v0.9：气血较低时自动休养（resource.at_most 确定性门槛 + cooldown）
+        id: "静养生息",
+        conditions: [{ type: "resource.at_most", resource: "气血", value: 60 }],
+        cooldown: 2,
+        weight: 50,
+        effects: [{ type: "resource.change", resource: "气血", amount: 15 }],
+      },
+      {
+        // v0.9：灵石 + 功法齐备时自动购药换修为（消耗型因果链出口）
+        id: "坊市购药",
+        conditions: [
+          { type: "flag.exists", key: "掌握基础修炼法" },
+          { type: "resource.at_least", resource: "灵石", value: 20 },
+        ],
+        cooldown: 3,
+        weight: 40,
+        effects: [
+          { type: "resource.change", resource: "灵石", amount: -20 },
+          { type: "cultivation.add", amount: 15 },
         ],
       },
     ],
@@ -162,6 +208,7 @@ export const LIFE_EVENT_POOLS = [
         effects: [{ type: "flag.set", key: "遇见云游老道" }],
       },
       {
+        // v0.9：Outcome 声望分化——好运者名动一方，运拙者小有耳闻
         id: "古迹奇遇",
         conditions: [{ type: "age.at_least", value: 10 }],
         weight: 30,
@@ -176,12 +223,18 @@ export const LIFE_EVENT_POOLS = [
                 disturbanceRate: 0.15,
               },
             ],
-            effects: [{ type: "cultivation.add", amount: 45 }],
+            effects: [
+              { type: "cultivation.add", amount: 45 },
+              { type: "resource.change", resource: "声望", amount: 20 },
+            ],
           },
           {
             id: "只得残篇",
             conditions: [],
-            effects: [{ type: "cultivation.add", amount: 15 }],
+            effects: [
+              { type: "cultivation.add", amount: 15 },
+              { type: "resource.change", resource: "声望", amount: 5 },
+            ],
           },
         ],
       },

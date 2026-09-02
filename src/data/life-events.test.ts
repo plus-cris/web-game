@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { LIFE_EVENT_POOLS } from "./life-events.ts"
-import { selectOne } from "../systems/life-events/LifeEventScheduler.ts"
+import { isLifeEventEligible, selectOne } from "../systems/life-events/LifeEventScheduler.ts"
 import { createInitialState } from "../engine/GameState.ts"
 import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import type { RandomSource } from "../engine/rng/RandomSource.ts"
@@ -121,13 +121,59 @@ describe("偶有所悟数据链路（v0.6）", () => {
 
 describe("v0.7 生产 LifeEvent Outcome 配置", () => {
   it.each([
-    ["日常", "杂役磨砺", "constitution", "坚持磨炼", 3, "勉强完成", 1],
-    ["奇遇", "古迹奇遇", "luck", "获得传承", 45, "只得残篇", 15],
-    ["奇遇", "萍水相逢", "charisma", "得到指点", 8, "擦肩而过", 2],
-    ["修炼", "潜心修炼", "willpower", "心无旁骛", 14, "心神不宁", 6],
+    {
+      poolId: "日常",
+      eventId: "杂役磨砺",
+      attribute: "constitution",
+      successId: "坚持磨炼",
+      successEffects: [
+        { type: "cultivation.add", amount: 3 },
+        { type: "resource.change", resource: "灵石", amount: 4 },
+        { type: "resource.change", resource: "气血", amount: -4 },
+      ],
+      fallbackId: "勉强完成",
+      fallbackEffects: [
+        { type: "cultivation.add", amount: 1 },
+        { type: "resource.change", resource: "灵石", amount: 2 },
+        { type: "resource.change", resource: "气血", amount: -6 },
+      ],
+    },
+    {
+      poolId: "奇遇",
+      eventId: "古迹奇遇",
+      attribute: "luck",
+      successId: "获得传承",
+      successEffects: [
+        { type: "cultivation.add", amount: 45 },
+        { type: "resource.change", resource: "声望", amount: 20 },
+      ],
+      fallbackId: "只得残篇",
+      fallbackEffects: [
+        { type: "cultivation.add", amount: 15 },
+        { type: "resource.change", resource: "声望", amount: 5 },
+      ],
+    },
+    {
+      poolId: "奇遇",
+      eventId: "萍水相逢",
+      attribute: "charisma",
+      successId: "得到指点",
+      successEffects: [{ type: "cultivation.add", amount: 8 }],
+      fallbackId: "擦肩而过",
+      fallbackEffects: [{ type: "cultivation.add", amount: 2 }],
+    },
+    {
+      poolId: "修炼",
+      eventId: "潜心修炼",
+      attribute: "willpower",
+      successId: "心无旁骛",
+      successEffects: [{ type: "cultivation.add", amount: 14 }],
+      fallbackId: "心神不宁",
+      fallbackEffects: [{ type: "cultivation.add", amount: 6 }],
+    },
   ] as const)(
-    "%s/%s 使用 %s 属性成功分支与无条件 fallback",
-    (poolId, eventId, attribute, successId, successAmount, fallbackId, fallbackAmount) => {
+    "$poolId/$eventId 使用 $attribute 属性成功分支与无条件 fallback",
+    ({ poolId, eventId, attribute, successId, successEffects, fallbackId, fallbackEffects }) => {
       const event = findEvent(poolId, eventId)
       const outcomes = outcomesOf(poolId, eventId)
 
@@ -141,12 +187,12 @@ describe("v0.7 生产 LifeEvent Outcome 配置", () => {
             value: 10,
             disturbanceRate: 0.15,
           }],
-          effects: [{ type: "cultivation.add", amount: successAmount }],
+          effects: successEffects,
         },
         {
           id: fallbackId,
           conditions: [],
-          effects: [{ type: "cultivation.add", amount: fallbackAmount }],
+          effects: fallbackEffects,
         },
       ])
     },
@@ -184,5 +230,102 @@ describe("v0.7 生产 LifeEvent Outcome 配置", () => {
       value: 10,
       disturbanceRate: 0.15,
     })
+  })
+})
+
+/** 资源可调的测试状态：在 stateWith 基础上部分覆盖 acquired.resources */
+function stateWithResources(
+  flags: Record<string, boolean>,
+  age: number,
+  resources: Partial<{ 气血: number; 灵石: number; 声望: number }>,
+) {
+  const base = stateWith(flags, age)
+  return {
+    ...base,
+    player: {
+      ...base.player,
+      acquired: {
+        resources: { ...base.player.acquired.resources, ...resources },
+      },
+    },
+  }
+}
+
+describe("v0.9 后天资源因果链配置", () => {
+  it("静养生息：气血 ≤60 才 eligible，恢复 +15，cooldown 2 / weight 50", () => {
+    const event = findEvent("日常", "静养生息")
+    expect(event.conditions).toEqual([
+      { type: "resource.at_most", resource: "气血", value: 60 },
+    ])
+    expect(event.cooldown).toBe(2)
+    expect(event.weight).toBe(50)
+    expect(directEffectsOf("日常", "静养生息")).toEqual([
+      { type: "resource.change", resource: "气血", amount: 15 },
+    ])
+  })
+
+  it("坊市购药：功法 flag + 灵石 ≥20，消耗 20 灵石换 15 修为，cooldown 3 / weight 40", () => {
+    const event = findEvent("日常", "坊市购药")
+    expect(event.conditions).toEqual([
+      { type: "flag.exists", key: "掌握基础修炼法" },
+      { type: "resource.at_least", resource: "灵石", value: 20 },
+    ])
+    expect(event.cooldown).toBe(3)
+    expect(event.weight).toBe(40)
+    expect(directEffectsOf("日常", "坊市购药")).toEqual([
+      { type: "resource.change", resource: "灵石", amount: -20 },
+      { type: "cultivation.add", amount: 15 },
+    ])
+  })
+
+  it("同道指点：声望 ≥50 获得 12 修为，cooldown 3 / weight 30", () => {
+    const event = findEvent("修炼", "同道指点")
+    expect(event.conditions).toEqual([
+      { type: "resource.at_least", resource: "声望", value: 50 },
+    ])
+    expect(event.cooldown).toBe(3)
+    expect(event.weight).toBe(30)
+    expect(directEffectsOf("修炼", "同道指点")).toEqual([
+      { type: "cultivation.add", amount: 12 },
+    ])
+  })
+
+  it("resource 条件边界：at_most 在 60 恰好通过、61 不通过；at_least 在 20 恰好通过、19 不通过", () => {
+    const rest = findEvent("日常", "静养生息")
+    const market = findEvent("日常", "坊市购药")
+    const rng = new CountingRng([])
+
+    expect(
+      isLifeEventEligible(stateWithResources({}, 20, { 气血: 60 }), rest, rng),
+    ).toBe(true)
+    expect(
+      isLifeEventEligible(stateWithResources({}, 20, { 气血: 61 }), rest, rng),
+    ).toBe(false)
+    expect(
+      isLifeEventEligible(
+        stateWithResources({ 掌握基础修炼法: true }, 20, { 灵石: 20 }),
+        market,
+        rng,
+      ),
+    ).toBe(true)
+    expect(
+      isLifeEventEligible(
+        stateWithResources({ 掌握基础修炼法: true }, 20, { 灵石: 19 }),
+        market,
+        rng,
+      ),
+    ).toBe(false)
+    // resource 条件全程零 RNG 消耗
+    expect(rng.nextCalls).toBe(0)
+  })
+
+  it("resource 条件资格检查零 RNG：气血充沛时静养生息仍不烧随机数", () => {
+    const pool = LIFE_EVENT_POOLS.find((candidate) => candidate.id === "日常")
+    const rng = new CountingRng([])
+    // 气血 100 / 无功法：静养生息与坊市购药都不可入池，
+    // 平淡的一天与杂役磨砺无随机条件 ⇒ selectOne 只消耗 weightedPick 一次
+    const picked = selectOne(stateWithResources({}, 20, { 气血: 100 }), pool!, new Set(), rng)
+    expect(picked).toBeDefined()
+    expect(rng.nextCalls).toBe(1)
   })
 })

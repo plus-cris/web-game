@@ -2,6 +2,8 @@ import type { GameState } from "../../engine/GameState.ts"
 import type { DomainEvent } from "../../engine/DomainEvent.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import { evaluateConditions } from "../../engine/conditions/evaluateCondition.ts"
+import type { ResourcesConfig } from "../../engine/resources/resource.types.ts"
+import { RESOURCE_CONFIG } from "../../data/resources.ts"
 import { selectOne } from "./LifeEventScheduler.ts"
 import { resolveLifeEvent } from "./LifeEventResolver.ts"
 import type { LifeEventPoolDefinition } from "./LifeEventPoolDefinition.ts"
@@ -37,11 +39,15 @@ export interface TickResolutionResult {
  * roll（triggerChance=1 也消耗，保证「省略 ≡ 显式默认」），随后每次成功
  * draw 消耗一次 next()；候选池为空的 draw 不消耗。死亡中断后不再有
  * 任何 RNG 调用。
+ *
+ * resources（v0.9）：资源结算配置由 GameEngine 注入并透传给
+ * LifeEventResolver → resolveEffect，本模块不持有也不校验。
  */
 export function resolveTick(
   state: GameState,
   pools: readonly LifeEventPoolDefinition[],
   rng: RandomSource,
+  resources: ResourcesConfig = RESOURCE_CONFIG,
 ): TickResolutionResult {
   const events: DomainEvent[] = []
   let terminated = false
@@ -68,7 +74,7 @@ export function resolveTick(
       if (!(pool.selection.replacement ?? false)) {
         excludedEventIds.add(definition.id)
       }
-      const resolution = resolveLifeEvent(state, definition, rng)
+      const resolution = resolveLifeEvent(state, definition, rng, resources)
       state = resolution.state
       events.push(...resolution.events)
       if (resolution.terminated) {

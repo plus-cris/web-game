@@ -13,6 +13,7 @@ function initialStateAtAge10(seed: number) {
       id: "player",
       age: 10,
       innate: createTestInnateProfile(),
+      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0 } },
       cultivation: { stage: "凡人", phase: null, exp: 0 },
       life: { status: "alive" as const, lifespan: 80, death: null },
     },

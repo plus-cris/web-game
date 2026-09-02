@@ -22,6 +22,7 @@ function sample(overrides: Partial<FullLifeSample> = {}): FullLifeSample {
     outcomeCounts: {},
     intelligence: 10,
     cultivationInsightCount: 3,
+    finalResources: { 气血: 80, 灵石: 10, 声望: 0 },
     ...overrides,
   }
 }
@@ -42,6 +43,21 @@ describe("fullLifeAggregator", () => {
     expect(result.total).toBe(0)
     expect(result.deathCause.寿尽).toEqual({ count: 0, rate: 0 })
     expect(result.finalRealm).toEqual({})
+    // v0.9：空样本时资源摘要三行齐全、count 0
+    expect(Object.keys(result.resources)).toEqual(["气血", "灵石", "声望"])
+    expect(result.resources.气血).toEqual({ count: 0, sum: 0, min: 0, max: 0, average: 0 })
+  })
+
+  it("resources 每种资源独立 NumericSummary 聚合（v0.9）", () => {
+    const result = aggregate([
+      sample({ finalResources: { 气血: 90, 灵石: 4, 声望: 25 } }),
+      sample({ finalResources: { 气血: 62, 灵石: 18, 声望: -40 } }),
+      sample({ finalResources: { 气血: 75, 灵石: 0, 声望: 90 } }),
+    ])
+
+    expect(result.resources.气血).toEqual({ count: 3, sum: 227, min: 62, max: 90, average: 227 / 3 })
+    expect(result.resources.灵石).toEqual({ count: 3, sum: 22, min: 0, max: 18, average: 22 / 3 })
+    expect(result.resources.声望).toEqual({ count: 3, sum: 75, min: -40, max: 90, average: 25 })
   })
 
   it("total / deathAge / finalExp 聚合正确", () => {

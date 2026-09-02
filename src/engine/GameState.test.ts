@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { createInitialState } from "./GameState.ts"
 import { LIFE_CONFIG } from "../data/life.ts"
+import { RESOURCE_CONFIG } from "../data/resources.ts"
+import type { ResourcesConfig } from "./resources/resource.types.ts"
 import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import type { CharacterInnateProfile } from "./CharacterProfile.ts"
 
@@ -40,5 +42,49 @@ describe("createInitialState（先天资料）", () => {
 
     expect(state.player.innate).toEqual(innate)
     expect(state.player.life.lifespan).toBe(5)
+  })
+})
+
+describe("createInitialState（后天资源，v0.9）", () => {
+  it("默认采用 RESOURCE_CONFIG：气血 100 / 灵石 0 / 声望 0", () => {
+    const state = createInitialState({ seed: 1, innate: createTestInnateProfile() })
+
+    expect(state.player.acquired).toEqual({
+      resources: { 气血: 100, 灵石: 0, 声望: 0 },
+    })
+    expect(RESOURCE_CONFIG["气血"].initial).toBe(100) // 注入不污染内容表
+  })
+
+  it("两次创建的 acquired 对象互不共享（改一个不影响另一个）", () => {
+    const a = createInitialState({ seed: 1, innate: createTestInnateProfile() })
+    const b = createInitialState({ seed: 1, innate: createTestInnateProfile() })
+
+    expect(a.player.acquired).not.toBe(b.player.acquired)
+    expect(a.player.acquired.resources).not.toBe(b.player.acquired.resources)
+    a.player.acquired.resources["气血"] = 1
+    expect(b.player.acquired.resources["气血"]).toBe(100)
+  })
+
+  it("允许注入自定义资源配置（初值来自注入表）", () => {
+    const resources: ResourcesConfig = {
+      气血: { initial: 30, min: 0, max: 50 },
+      灵石: { initial: 5, min: 0, max: null },
+      声望: { initial: -10, min: -50, max: 50 },
+    }
+    const state = createInitialState({ seed: 1, innate: createTestInnateProfile(), resources })
+
+    expect(state.player.acquired.resources).toEqual({ 气血: 30, 灵石: 5, 声望: -10 })
+    expect(RESOURCE_CONFIG["气血"].initial).toBe(100) // 注入不污染内容表
+  })
+
+  it("非法资源配置 ⇒ 构造期抛错（initial 越界等由 validateResourcesConfig 单测覆盖）", () => {
+    const bad: ResourcesConfig = {
+      气血: { initial: 120, min: 0, max: 100 },
+      灵石: { initial: 0, min: 0, max: null },
+      声望: { initial: 0, min: -100, max: 100 },
+    }
+    expect(() =>
+      createInitialState({ seed: 1, innate: createTestInnateProfile(), resources: bad }),
+    ).toThrow(/资源配置非法/)
   })
 })

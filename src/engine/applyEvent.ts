@@ -11,6 +11,8 @@ import type { DomainEvent } from "./DomainEvent.ts"
  * 是历史的唯一写入点——Scheduler / Resolver 均不得直接改动历史。
  * cultivation.gained 只累加 cultivation.exp；phase/stage 晋升事件只更新
  * cultivation 的 stage/phase——exp 是累计值，突破后完整保留。
+ * resource.changed 只把事件中的 after 写入 acquired.resources（v0.9），
+ * 截断结算发生在 resolveEffect，落地不重算。
  * character.died 落地 life.status / life.death——死亡状态只能经此事件写入。
  * command.rejected 为纯事实记录，不修改状态。
  */
@@ -57,6 +59,22 @@ export function applyEvent(state: GameState, event: DomainEvent): GameState {
             ...state.player.cultivation,
             stage: event.toStage,
             phase: event.toPhase,
+          },
+        },
+      }
+    case "resource.changed":
+      // 只按事件携带的 after 写入，不重新计算截断规则——
+      // 结算发生在 resolveEffect（含注入配置），事件是不可变事实
+      return {
+        ...state,
+        player: {
+          ...state.player,
+          acquired: {
+            ...state.player.acquired,
+            resources: {
+              ...state.player.acquired.resources,
+              [event.resource]: event.after,
+            },
           },
         },
       }

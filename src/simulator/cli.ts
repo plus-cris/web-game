@@ -12,7 +12,7 @@ import type {
 } from "./scenarios/character-genesis/CharacterGenesisTypes.ts"
 import { fullLifeAggregator } from "./scenarios/full-life/FullLifeAggregator.ts"
 import { fullLifeScenario } from "./scenarios/full-life/FullLifeScenario.ts"
-import { FULL_LIFE_DEATH_CAUSES } from "./scenarios/full-life/FullLifeTypes.ts"
+import { FULL_LIFE_DEATH_CAUSES, FULL_LIFE_RESOURCE_IDS } from "./scenarios/full-life/FullLifeTypes.ts"
 import type { FullLifeSimulationResult } from "./scenarios/full-life/FullLifeTypes.ts"
 
 /** 各场景 CLI 默认值：full-life 单局跑满一生，默认批量小于 genesis */
@@ -233,6 +233,12 @@ export function formatFullLifeReport(
   lines.push(`  ${formatSummaryLine("境界突破", "每局", result.stageBreakthroughs)}`)
   lines.push(`  ${formatSummaryLine("阶段突破", "每局", result.phaseBreakthroughs)}`)
   lines.push(`  ${formatSummaryLine("修为", "终值", result.finalExp)}`)
+
+  // v0.9：终局后天资源分布（avg/min/max），文本口径与修为终值一致
+  lines.push("", "后天资源")
+  for (const id of FULL_LIFE_RESOURCE_IDS) {
+    lines.push(`  ${formatSummaryLine(id, "终值", result.resources[id])}`)
+  }
 
   lines.push("", "人生事件（跨局累计）")
   const eventEntries = Object.entries(result.eventTotals).sort(

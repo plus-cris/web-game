@@ -3,6 +3,10 @@ import type { RngState } from "./rng/RngState.ts"
 import type { CharacterInnateProfile } from "./CharacterProfile.ts"
 import { LIFE_CONFIG } from "../data/life.ts"
 import type { LifeConfig } from "../systems/life/life.types.ts"
+import { RESOURCE_CONFIG } from "../data/resources.ts"
+import { RESOURCE_IDS } from "./resources/resource.types.ts"
+import type { ResourceId, ResourcesConfig } from "./resources/resource.types.ts"
+import { validateResourcesConfig } from "./resources/validateResourcesConfig.ts"
 
 /**
  * GameState 只包含纯数据：可序列化、structured-clone friendly、
@@ -64,6 +68,14 @@ export interface LifeState {
   death: DeathRecord | null
 }
 
+/**
+ * 后天获得状态（v0.9）：与 innate（先天、终身不变）相对，
+ * 由 life_event 结算逐步改变。resources 的键域是 ResourceId。
+ */
+export interface AcquiredState {
+  resources: Record<ResourceId, number>
+}
+
 export interface CharacterState {
   id: string
   age: number
@@ -74,6 +86,7 @@ export interface CharacterState {
   innate: CharacterInnateProfile
   cultivation: CultivationState
   life: LifeState
+  acquired: AcquiredState
 }
 
 /**
@@ -114,12 +127,29 @@ export interface InitialStateOptions {
   innate: CharacterInnateProfile
   /** 提供时覆盖默认生命内容表（测试注入小寿命加速终局） */
   life?: LifeConfig
+  /** 提供时覆盖默认资源内容表（测试注入小上下限验证截断） */
+  resources?: ResourcesConfig
+}
+
+/**
+ * 从资源配置构建初始资源记录。逐项生成全新对象——
+ * 两次 createInitialState 的 acquired 互不共享引用。
+ */
+function createInitialResources(config: ResourcesConfig): Record<ResourceId, number> {
+  const entries = RESOURCE_IDS.map((id) => [id, config[id].initial] as const)
+  // 收窄依据：RESOURCE_IDS 是 ResourceId 的全量表，entries 键集合完整覆盖
+  return Object.fromEntries(entries) as Record<ResourceId, number>
 }
 
 export function createInitialState(options: InitialStateOptions): GameState {
   const { seed, innate, life = LIFE_CONFIG } = options
+  const resources = options.resources ?? RESOURCE_CONFIG
   if (!Number.isInteger(life.lifespan) || life.lifespan <= 0) {
     throw new RangeError(`lifespan 必须为正有限整数，收到 ${life.lifespan}`)
+  }
+  const resourceErrors = validateResourcesConfig(resources)
+  if (resourceErrors.length > 0) {
+    throw new RangeError(`资源配置非法：${resourceErrors.join("；")}`)
   }
   return {
     time: { year: 0 },
@@ -133,6 +163,7 @@ export function createInitialState(options: InitialStateOptions): GameState {
         lifespan: life.lifespan,
         death: null,
       },
+      acquired: { resources: createInitialResources(resources) },
     },
     rng: createRngState(seed),
     eventHistory: { occurrences: {} },

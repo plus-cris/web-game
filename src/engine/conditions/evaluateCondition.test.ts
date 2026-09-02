@@ -39,19 +39,19 @@ function innateWithIntelligence(intelligence: number) {
 
 describe("evaluateCondition / evaluateConditions", () => {
   it("age.at_least 在边界值上满足（>=）", () => {
-    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "凡人", phase: null, exp: 0 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
+    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0 } }, cultivation: { stage: "凡人", phase: null, exp: 0 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
     expect(evaluateCondition({ type: "age.at_least", value: 10 }, state, new StubRng([]))).toBe(true)
     expect(evaluateCondition({ type: "age.at_least", value: 11 }, state, new StubRng([]))).toBe(false)
   })
 
   it("cultivation.at_least 在边界值上满足（>=）", () => {
-    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), cultivation: { stage: "凡人", phase: null, exp: 30 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
+    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0 } }, cultivation: { stage: "凡人", phase: null, exp: 30 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
     expect(evaluateCondition({ type: "cultivation.at_least", value: 30 }, state, new StubRng([]))).toBe(true)
     expect(evaluateCondition({ type: "cultivation.at_least", value: 31 }, state, new StubRng([]))).toBe(false)
   })
 
   it("conditions 全部满足才通过，任一不满足即失败", () => {
-    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 15, innate: createTestInnateProfile(), cultivation: { stage: "凡人", phase: null, exp: 0 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
+    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 15, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0 } }, cultivation: { stage: "凡人", phase: null, exp: 0 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
     expect(evaluateConditions([{ type: "age.at_least", value: 10 }, { type: "age.at_least", value: 12 }], state, new StubRng([]))).toBe(true)
     expect(evaluateConditions([{ type: "age.at_least", value: 10 }, { type: "age.at_least", value: 18 }], state, new StubRng([]))).toBe(false)
   })

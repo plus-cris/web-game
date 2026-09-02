@@ -3,6 +3,7 @@ import { resolveEffect } from "./EffectResolver.ts"
 import { createInitialState } from "../GameState.ts"
 import { deepFreeze } from "../../testing/deepFreeze.ts"
 import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
+import type { ResourcesConfig } from "../resources/resource.types.ts"
 
 describe("resolveEffect", () => {
   it("cultivation.add 翻译为 cultivation.gained（characterId 取自当前状态）", () => {
@@ -45,6 +46,70 @@ describe("resolveEffect", () => {
         cause: "寿尽",
         age: 37,
         atYear: 37,
+      },
+    ])
+  })
+
+  it("resource.change 翻译为恰好一条 resource.changed（界内：appliedDelta === requestedDelta）", () => {
+    const state = createInitialState({ seed: 1, innate: createTestInnateProfile() })
+    const events = resolveEffect(state, { type: "resource.change", resource: "气血", amount: -15 })
+    expect(events).toEqual([
+      {
+        type: "resource.changed",
+        characterId: "player",
+        resource: "气血",
+        before: 100,
+        requestedDelta: -15,
+        appliedDelta: -15,
+        after: 85,
+      },
+    ])
+    // 翻译不落地：资源值不在此处变化
+    expect(state.player.acquired.resources["气血"]).toBe(100)
+  })
+
+  it("resource.change 恰好落在界上 ⇒ appliedDelta 0 也产生一条事件", () => {
+    const state = {
+      ...createInitialState({ seed: 1, innate: createTestInnateProfile() }),
+      player: {
+        ...createInitialState({ seed: 1, innate: createTestInnateProfile() }).player,
+        acquired: { resources: { 气血: 0, 灵石: 0, 声望: 0 } },
+      },
+    }
+    expect(resolveEffect(state, { type: "resource.change", resource: "气血", amount: -5 })).toEqual([
+      {
+        type: "resource.changed",
+        characterId: "player",
+        resource: "气血",
+        before: 0,
+        requestedDelta: -5,
+        appliedDelta: 0,
+        after: 0,
+      },
+    ])
+  })
+
+  it("resource.change 截断用注入配置：自定义上下限生效（运行时注入契约）", () => {
+    const resources: ResourcesConfig = {
+      气血: { initial: 100, min: 0, max: 120 },
+      灵石: { initial: 0, min: 0, max: null },
+      声望: { initial: 0, min: -100, max: 100 },
+    }
+    const state = createInitialState({ seed: 1, innate: createTestInnateProfile(), resources })
+    const events = resolveEffect(
+      state,
+      { type: "resource.change", resource: "气血", amount: 50 },
+      resources,
+    )
+    expect(events).toEqual([
+      {
+        type: "resource.changed",
+        characterId: "player",
+        resource: "气血",
+        before: 100,
+        requestedDelta: 50,
+        appliedDelta: 20,
+        after: 120,
       },
     ])
   })

@@ -35,6 +35,7 @@ function stateAt(stage: string, phase: string | null, exp: number, seed = 1): Ga
       id: "player",
       age: 20,
       innate: createTestInnateProfile(),
+      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0 } },
       cultivation: { stage, phase, exp },
       life: { status: "alive", lifespan: 80, death: null },
     },

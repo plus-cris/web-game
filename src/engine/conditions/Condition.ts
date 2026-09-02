@@ -1,11 +1,13 @@
 import type { GameState } from "../GameState.ts"
 import type { CharacterAttributeKey } from "../CharacterProfile.ts"
+import type { ResourceId } from "../resources/resource.types.ts"
 
 /**
  * v0.3 条件集：属性下限 + flag + 事件历史。
  * 所有 conditions 满足才允许事件进入候选池（纯 AND，无 OR / NOT / 嵌套）。
  * flag / event 条件让「过去发生过什么 + 当前处于什么状态」共同决定事件空间。
  * v0.6 新增 attribute.at_least：随机属性下限判定（唯一含随机的条件类型）。
+ * v0.9 新增 resource.at_least / resource.at_most：后天资源门槛（确定性、零 RNG）。
  * 未来扩展：realm.equals / has_item / talent.exists / sect.equals。
  */
 export type Condition =
@@ -52,4 +54,16 @@ export type Condition =
       value: number
       /** 扰动率 ∈ [0,1]：0.15 即有效范围 85%～115% */
       disturbanceRate: number
+    }
+  | {
+      /** 后天资源下限（v0.9）：当前值 >= value。确定性条件，零 RNG 消耗 */
+      type: "resource.at_least"
+      resource: ResourceId
+      value: number
+    }
+  | {
+      /** 后天资源上限（v0.9）：当前值 <= value。确定性条件，零 RNG 消耗 */
+      type: "resource.at_most"
+      resource: ResourceId
+      value: number
     }

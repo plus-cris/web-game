@@ -1,0 +1,20 @@
+import type { ResourcesConfig } from "../engine/resources/resource.types.ts"
+
+/**
+ * v0.9 资源内容表：后天资源的初值与上下限。
+ *
+ * 数值口径：
+ * - 气血 0~100：体魄储备，杂役消耗、静养恢复（v0.9 归零不死，多死因留待后续版本）；
+ * - 灵石 0~∞：通用货币，杂役赚取、坊市购药消耗；
+ * - 声望 -100~100：江湖名望，古迹奇遇增减、同道指点门槛。
+ *
+ * 本表经 createInitialState / GameEngine 运行时注入结算逻辑，
+ * systems / resolver 不硬编码上下限（AGENTS.md §3c）。
+ */
+export const RESOURCE_CONFIG = {
+  气血: { initial: 100, min: 0, max: 100 },
+  灵石: { initial: 0, min: 0, max: null },
+  声望: { initial: 0, min: -100, max: 100 },
+} satisfies ResourcesConfig
+
+export type ResourcesTable = typeof RESOURCE_CONFIG

@@ -1,9 +1,11 @@
 import { ELEMENTS } from "../../../data/reincarnation.ts"
 import type { Element } from "../../../engine/CharacterProfile.ts"
 import type { SimulationAggregator } from "../../core/SimulationTypes.ts"
+import type { ResourceId } from "../../../engine/resources/resource.types.ts"
 import { addNumericValue, createNumericSummary } from "../../stats/NumericSummary.ts"
+import type { NumericSummary } from "../../stats/NumericSummary.ts"
 import type { CountRate } from "../character-genesis/CharacterGenesisTypes.ts"
-import { FULL_LIFE_DEATH_CAUSES } from "./FullLifeTypes.ts"
+import { FULL_LIFE_DEATH_CAUSES, FULL_LIFE_RESOURCE_IDS } from "./FullLifeTypes.ts"
 import type {
   FullLifeSample,
   FullLifeSimulationResult,
@@ -60,7 +62,15 @@ function createResult(): FullLifeSimulationResult {
     intelligence: createNumericSummary(),
     cultivationInsightCount: createNumericSummary(),
     insightByIntelligence: {},
+    resources: createResourceSummaries(),
   }
+}
+
+/** 终局后天资源分布（v0.9）：每种资源独立 NumericSummary */
+function createResourceSummaries(): Record<ResourceId, NumericSummary> {
+  const entries = FULL_LIFE_RESOURCE_IDS.map((id) => [id, createNumericSummary()] as const)
+  // 收窄依据：FULL_LIFE_RESOURCE_IDS 是 ResourceId 的全量表，键集合完整
+  return Object.fromEntries(entries) as Record<ResourceId, NumericSummary>
 }
 
 export const fullLifeAggregator = {
@@ -88,6 +98,9 @@ export const fullLifeAggregator = {
     entry.runs++
     entry.occurrences += sample.cultivationInsightCount
     state.insightByIntelligence[insightKey] = entry
+    for (const id of FULL_LIFE_RESOURCE_IDS) {
+      addNumericValue(state.resources[id], sample.finalResources[id])
+    }
   },
   finalize(state) {
     for (const cause of FULL_LIFE_DEATH_CAUSES) {

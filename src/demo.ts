@@ -48,6 +48,16 @@ function renderYear(age: number, yearEvents: readonly DomainEvent[]): string[] {
       if (line !== undefined) {
         lines[lastEventLine] = `${line} 修为 +${event.amount}`
       }
+    } else if (event.type === "resource.changed" && lastEventLine >= 0) {
+      const line = lines[lastEventLine]
+      // 实际变化 = before → after（appliedDelta）；申请被截断时另行标注
+      const applied = event.appliedDelta
+      const sign = applied >= 0 ? `+${applied}` : `${applied}`
+      const clamped =
+        applied !== event.requestedDelta ? `（申请 ${event.requestedDelta} 截断为 ${applied}）` : ""
+      if (line !== undefined) {
+        lines[lastEventLine] = `${line} ${event.resource} ${event.before}→${event.after}（${sign}）${clamped}`
+      }
     }
   }
   return lines
@@ -90,8 +100,12 @@ function main(): void {
     .map(([key]) => key)
 
   const cultivation = finalState.player.cultivation
+  const resources = finalState.player.acquired.resources
   console.log(
     `—— 模拟结束：${finalState.player.age} 岁，${cultivation.stage}${cultivation.phase ? `·${cultivation.phase}` : ""}，修为 ${cultivation.exp}，seed=20260901`,
+  )
+  console.log(
+    `—— 后天资源：气血 ${resources["气血"]} / 灵石 ${resources["灵石"]} / 声望 ${resources["声望"]}`,
   )
   const death = finalState.player.life.death
   if (death !== null) {

@@ -13,6 +13,8 @@ import {
 import { GameEngine } from "../engine/GameEngine.ts"
 import { createInitialState } from "../engine/GameState.ts"
 import type { DeathCause } from "../engine/GameState.ts"
+import { RESOURCE_CONFIG } from "./resources.ts"
+import { RESOURCE_IDS } from "../engine/resources/resource.types.ts"
 import type { Element } from "../engine/CharacterProfile.ts"
 import { CULTIVATION_CONFIG as PRODUCTION_CULTIVATION } from "./cultivation.ts"
 import { characterGenesisAggregator } from "../simulator/scenarios/character-genesis/CharacterGenesisAggregator.ts"
@@ -42,11 +44,11 @@ const EXPECTED_NODE_IDS = [
 /** 生产事件池 → 池 ID（中文） */
 const EXPECTED_POOL_IDS = ["终局", "修炼", "日常", "奇遇"] as const
 
-/** 生产 LifeEvent ID → 所属池 ID */
+/** 生产 LifeEvent ID → 所属池 ID（v0.9 起新增 同道指点/静养生息/坊市购药） */
 const EXPECTED_EVENTS_BY_POOL = {
   终局: ["寿终正寝"],
-  修炼: ["老道传法", "潜心修炼", "偶有所悟"],
-  日常: ["平淡的一天", "杂役磨砺"],
+  修炼: ["老道传法", "潜心修炼", "偶有所悟", "同道指点"],
+  日常: ["平淡的一天", "杂役磨砺", "静养生息", "坊市购药"],
   奇遇: ["云游老道", "古迹奇遇", "萍水相逢"],
 } as const
 
@@ -165,6 +167,24 @@ describe("死因领域值（中文）", () => {
 
   it("FULL_LIFE_DEATH_CAUSES 只含 寿尽", () => {
     expect(FULL_LIFE_DEATH_CAUSES).toEqual(["寿尽"])
+  })
+})
+
+describe("后天资源领域值（中文，v0.9）", () => {
+  it("资源配置三键齐全：气血 / 灵石 / 声望", () => {
+    expect(Object.keys(RESOURCE_CONFIG)).toEqual(["气血", "灵石", "声望"])
+    expect(RESOURCE_IDS).toEqual(["气血", "灵石", "声望"])
+  })
+
+  it("资源数值口径：气血 0~100 初值 100，灵石 0~∞ 初值 0，声望 -100~100 初值 0", () => {
+    expect(RESOURCE_CONFIG["气血"]).toEqual({ initial: 100, min: 0, max: 100 })
+    expect(RESOURCE_CONFIG["灵石"]).toEqual({ initial: 0, min: 0, max: null })
+    expect(RESOURCE_CONFIG["声望"]).toEqual({ initial: 0, min: -100, max: 100 })
+  })
+
+  it("createInitialState 默认落表：acquired.resources 与配置初值一致", () => {
+    const state = createInitialState({ seed: 1, innate: createTestInnateProfile() })
+    expect(state.player.acquired.resources).toEqual({ 气血: 100, 灵石: 0, 声望: 0 })
   })
 })
 

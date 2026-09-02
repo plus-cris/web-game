@@ -1,6 +1,7 @@
 import type { DeathCause } from "../../../engine/GameState.ts"
 import type { LifeConfig } from "../../../systems/life/life.types.ts"
 import type { Element } from "../../../engine/CharacterProfile.ts"
+import type { ResourceId } from "../../../engine/resources/resource.types.ts"
 import type { NumericSummary } from "../../stats/NumericSummary.ts"
 import type { CountRate } from "../character-genesis/CharacterGenesisTypes.ts"
 
@@ -17,6 +18,16 @@ export interface FullLifeConfig {
  * 引入战斗 / 雷劫死因时在此登记，统计表自动获得新行。
  */
 export const FULL_LIFE_DEATH_CAUSES = ["寿尽"] as const satisfies readonly DeathCause[]
+
+/**
+ * 后天资源全集（v0.9）：终值统计的迭代源。
+ * 资源种类扩充时与 engine/resources 的 RESOURCE_IDS 同步登记。
+ */
+export const FULL_LIFE_RESOURCE_IDS = [
+  "气血",
+  "灵石",
+  "声望",
+] as const satisfies readonly ResourceId[]
 
 /** 单局样本：投胎底色 + 终局事实 + 途中成就 */
 export interface FullLifeSample {
@@ -38,6 +49,8 @@ export interface FullLifeSample {
   intelligence: number
   /** 本局 偶有所悟 触发次数（顿悟） */
   cultivationInsightCount: number
+  /** 终局时三项后天资源的持有量（v0.9） */
+  finalResources: Record<ResourceId, number>
 }
 
 /** 按原始智力分组的顿悟统计（v0.6） */
@@ -72,4 +85,6 @@ export interface FullLifeSimulationResult {
   cultivationInsightCount: NumericSummary
   /** 原始智力（十进制字符串键）→ 顿悟分组统计 */
   insightByIntelligence: Record<string, IntelligenceInsightEntry>
+  /** 终局后天资源分布（v0.9）：每种资源一项 NumericSummary */
+  resources: Record<ResourceId, NumericSummary>
 }
