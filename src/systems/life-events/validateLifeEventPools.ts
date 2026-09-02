@@ -1,8 +1,19 @@
+import type { Effect } from "../../engine/effects/Effect.ts"
 import type { LifeEventPoolDefinition } from "./LifeEventPoolDefinition.ts"
+
+/** 收集事件的全部 Effect（直接 effects 或全部 Outcome 分支） */
+function effectsOf(event: LifeEventPoolDefinition["events"][number]): readonly Effect[] {
+  return event.outcomes === undefined
+    ? event.effects
+    : event.outcomes.flatMap((outcome) => outcome.effects)
+}
 
 /**
  * 校验 LifeEvent 自动结果分支的运行时内容约束。
  * 返回顺序严格跟随 pool → event → outcome 的声明顺序，便于一次修完全部错误。
+ *
+ * v0.14：cultivation.add 的 amount 是修为结算的基础值，必须为正安全
+ * 整数（settleCultivationGain 同口径，配置层提前拦截）。
  */
 export function validateLifeEventPools(
   pools: readonly LifeEventPoolDefinition[],
@@ -11,11 +22,22 @@ export function validateLifeEventPools(
 
   for (const pool of pools) {
     for (const event of pool.events) {
+      const prefix = `pool "${pool.id}" event "${event.id}"`
+
+      for (const effect of effectsOf(event)) {
+        if (
+          effect.type === "cultivation.add" &&
+          (!Number.isSafeInteger(effect.amount) || effect.amount <= 0)
+        ) {
+          errors.push(
+            `${prefix}: cultivation.add 的 amount 必须为正安全整数，收到 ${effect.amount}`,
+          )
+        }
+      }
+
       if (event.outcomes === undefined) {
         continue
       }
-
-      const prefix = `pool "${pool.id}" event "${event.id}"`
       if (event.outcomes.length === 0) {
         errors.push(`${prefix}: outcomes 必须非空`)
       }

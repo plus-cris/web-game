@@ -24,9 +24,18 @@ export interface LifeEventOutcomeResolvedEvent {
   outcomeId: string
 }
 
+/**
+ * 修为获取（v0.14 起携带完整结算事实）：
+ * - baseAmount：人生事件数据表声明的基础修为；
+ * - multiplierBps：结算当时实际使用的最终倍率（BPS，10000 = ×1）；
+ * - amount：取整后的实际修为，applyEvent 只累加此值。
+ * 直接构造的 cultivation.gained 已是结算完成的事实，落地不得二次乘倍率。
+ */
 export interface CultivationGainedEvent {
   type: "cultivation.gained"
   characterId: string
+  baseAmount: number
+  multiplierBps: number
   amount: number
 }
 

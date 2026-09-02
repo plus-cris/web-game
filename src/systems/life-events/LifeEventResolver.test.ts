@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest"
 import { createInitialState } from "../../engine/GameState.ts"
 import type { GameState } from "../../engine/GameState.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
+import { settleCultivationGain } from "../../engine/cultivation/settleCultivationGain.ts"
+import { RESOURCE_CONFIG } from "../../data/resources.ts"
+import { deriveGlobalModifiers } from "../cultivation/globalModifiers.ts"
 import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
 import { deepFreeze } from "../../testing/deepFreeze.ts"
 import type { LifeEventDefinition, LifeEventOutcome } from "./LifeEventDefinition.ts"
@@ -76,7 +79,7 @@ describe("resolveLifeEvent 直接 effects 兼容", () => {
 
     expect(result.events).toEqual([
       { type: "life_event.triggered", eventId: "direct" },
-      { type: "cultivation.gained", characterId: "player", amount: 2 },
+      { type: "cultivation.gained", characterId: "player", baseAmount: 2, multiplierBps: 10000, amount: 2 },
       { type: "flag.set", key: "trained" },
     ])
     expect(result.state.player.cultivation.exp).toBe(2)
@@ -113,7 +116,7 @@ describe("resolveLifeEvent 自动 Outcome", () => {
     expect(result.events).toEqual([
       { type: "life_event.triggered", eventId: "branched" },
       { type: "life_event.outcome_resolved", eventId: "branched", outcomeId: "sees_trigger" },
-      { type: "cultivation.gained", characterId: "player", amount: 3 },
+      { type: "cultivation.gained", characterId: "player", baseAmount: 3, multiplierBps: 10000, amount: 3 },
     ])
   })
 
@@ -127,7 +130,7 @@ describe("resolveLifeEvent 自动 Outcome", () => {
     expect(result.events).toEqual([
       { type: "life_event.triggered", eventId: "branched" },
       { type: "life_event.outcome_resolved", eventId: "branched", outcomeId: "success" },
-      { type: "cultivation.gained", characterId: "player", amount: 14 },
+      { type: "cultivation.gained", characterId: "player", baseAmount: 14, multiplierBps: 10000, amount: 14 },
     ])
     expect(result.state.player.cultivation.exp).toBe(14)
     expect(rng.nextCalls).toBe(1)
@@ -222,7 +225,7 @@ describe("resolveLifeEvent 自动 Outcome", () => {
       { type: "life_event.triggered", eventId: "branched" },
       { type: "life_event.outcome_resolved", eventId: "branched", outcomeId: "sequence" },
       { type: "flag.set", key: "temporary" },
-      { type: "cultivation.gained", characterId: "player", amount: 2 },
+      { type: "cultivation.gained", characterId: "player", baseAmount: 2, multiplierBps: 10000, amount: 2 },
       { type: "flag.unset", key: "temporary" },
     ])
     expect(result.state.flags["temporary"]).toBe(false)
@@ -251,5 +254,75 @@ describe("resolveLifeEvent 自动 Outcome", () => {
     expect(result.state.player.cultivation.exp).toBe(0)
     expect(result.terminated).toBe(true)
     expect(rng.nextCalls).toBe(0)
+  })
+})
+
+describe("resolveLifeEvent 修为获取倍率（v0.14）", () => {
+  it("options.modifiers 注入快照：cultivation.add 按倍率结算（20 × 20000 BPS = 40）", () => {
+    const result = resolveLifeEvent(
+      stateWithConstitution(10),
+      directEvent([{ type: "cultivation.add", amount: 20 }]),
+      new CountingRng([]),
+      {
+        resources: RESOURCE_CONFIG,
+        modifiers: {
+          cultivationGain: { techniqueElement: "土", multiplierBps: 20000, speedCapBps: 20000 },
+        },
+      },
+    )
+
+    expect(result.events).toEqual([
+      { type: "life_event.triggered", eventId: "direct" },
+      { type: "cultivation.gained", characterId: "player", baseAmount: 20, multiplierBps: 20000, amount: 40 },
+    ])
+    expect(result.state.player.cultivation.exp).toBe(40)
+  })
+
+  it("modifiers: {} ⇒ 派生口径生效，multiplierBps 与 deriveGlobalModifiers(state) 一致", () => {
+    const state = stateWithConstitution(10)
+    const result = resolveLifeEvent(
+      state,
+      directEvent([{ type: "cultivation.add", amount: 45 }]),
+      new CountingRng([]),
+      { resources: RESOURCE_CONFIG, modifiers: {} },
+    )
+
+    const derived = deriveGlobalModifiers(state)
+    expect(derived.cultivationGain.multiplierBps).not.toBe(10000) // 确认非中性派生路径
+    expect(result.events[1]).toMatchObject({
+      type: "cultivation.gained",
+      baseAmount: 45,
+      multiplierBps: derived.cultivationGain.multiplierBps,
+    })
+    expect(result.state.player.cultivation.exp).toBe(
+      settleCultivationGain({
+        baseAmount: 45,
+        multiplierBps: derived.cultivationGain.multiplierBps,
+      }).amount,
+    )
+  })
+
+  it("同一事件多个 cultivation.add：每个 Effect 结算一次，事件按顺序携带各自结算事实", () => {
+    const result = resolveLifeEvent(
+      stateWithConstitution(10),
+      directEvent([
+        { type: "cultivation.add", amount: 10 },
+        { type: "cultivation.add", amount: 5 },
+      ]),
+      new CountingRng([]),
+      {
+        resources: RESOURCE_CONFIG,
+        modifiers: {
+          cultivationGain: { techniqueElement: "土", multiplierBps: 11320, speedCapBps: 11320 },
+        },
+      },
+    )
+
+    expect(result.events).toEqual([
+      { type: "life_event.triggered", eventId: "direct" },
+      { type: "cultivation.gained", characterId: "player", baseAmount: 10, multiplierBps: 11320, amount: 11 },
+      { type: "cultivation.gained", characterId: "player", baseAmount: 5, multiplierBps: 11320, amount: 6 },
+    ])
+    expect(result.state.player.cultivation.exp).toBe(17)
   })
 })

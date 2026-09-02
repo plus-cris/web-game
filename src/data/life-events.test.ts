@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { LIFE_EVENT_POOLS } from "./life-events.ts"
 import { isLifeEventEligible, selectOne } from "../systems/life-events/LifeEventScheduler.ts"
+import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPoolDefinition.ts"
 import { createInitialState } from "../engine/GameState.ts"
 import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import type { RandomSource } from "../engine/rng/RandomSource.ts"
@@ -330,3 +331,40 @@ describe("v0.9 后天资源因果链配置", () => {
     expect(rng.nextCalls).toBe(1)
   })
 })
+
+describe("cultivation.add 基础值锁定（v0.14）", () => {
+  it("全部修为基础值保持数据表声明值（倍率只在结算边界应用，数据表不动）", () => {
+    expect(collectCultivationBaseAmounts(LIFE_EVENT_POOLS)).toEqual([
+      "老道传法:20",
+      "潜心修炼:14",
+      "潜心修炼:6",
+      "偶有所悟:20",
+      "同道指点:12",
+      "杂役磨砺:3",
+      "杂役磨砺:1",
+      "坊市购药:15",
+      "古迹奇遇:45",
+      "古迹奇遇:15",
+      "萍水相逢:8",
+      "萍水相逢:2",
+    ])
+  })
+})
+
+/** 声明顺序（pool → event → outcome → effect）收集全部 cultivation.add 基础值 */
+function collectCultivationBaseAmounts(pools: readonly LifeEventPoolDefinition[]): string[] {
+  const collected: string[] = []
+  for (const pool of pools) {
+    for (const event of pool.events) {
+      const effects = event.outcomes === undefined
+        ? event.effects
+        : event.outcomes.flatMap((outcome) => outcome.effects)
+      for (const effect of effects) {
+        if (effect.type === "cultivation.add") {
+          collected.push(`${event.id}:${effect.amount}`)
+        }
+      }
+    }
+  }
+  return collected
+}

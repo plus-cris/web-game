@@ -2,35 +2,56 @@ import type { GameState } from "../GameState.ts"
 import type { DomainEvent } from "../DomainEvent.ts"
 import type { Effect } from "./Effect.ts"
 import type { ResourcesConfig } from "../resources/resource.types.ts"
-import { RESOURCE_CONFIG } from "../../data/resources.ts"
+import type { GlobalModifiers } from "../modifiers/modifier.types.ts"
+import { settleCultivationGain } from "../cultivation/settleCultivationGain.ts"
 import { settleResourceChange } from "../resources/settleResourceChange.ts"
+
+/**
+ * Effect 结算上下文（v0.14）：resolveEffect 的全部运行参数收束于此，
+ * 不再增加位置参数。context 必须由调用方显式提供——生产链路
+ * （LifeEventResolver）在每个 Effect 结算前从最新局部 state 派生
+ * modifiers，遗漏倍率不允许静默回退为 1 倍。
+ */
+export interface EffectResolutionContext {
+  readonly resources: ResourcesConfig
+  readonly modifiers: GlobalModifiers
+}
 
 /**
  * Effect → DomainEvent 的唯一转换点。
  * 只做翻译，不改 State、不产生随机。
  *
- * resource.change 的截断规则由注入的 resources 配置决定（默认生产表）：
- * 本模块不硬编码上下限——GameEngine 构造时注入、经 TickResolver
- * 一路传到这里，fixture 可覆盖。
+ * - resource.change 的截断规则由注入的 resources 配置决定；
+ * - cultivation.add 的倍率由注入的 GlobalModifiers 决定，经
+ *   settleCultivationGain 恰好结算一次，事件携带完整结算事实——
+ *   所有修为获取（打坐、奇遇、购药等）都经过这一统一入口。
+ * 本模块不硬编码任何数值——配置与倍率全部经 context 注入。
  */
 export function resolveEffect(
   state: GameState,
   effect: Effect,
-  resources: ResourcesConfig = RESOURCE_CONFIG,
+  context: EffectResolutionContext,
 ): DomainEvent[] {
   switch (effect.type) {
-    case "cultivation.add":
+    case "cultivation.add": {
+      const settlement = settleCultivationGain({
+        baseAmount: effect.amount,
+        multiplierBps: context.modifiers.cultivationGain.multiplierBps,
+      })
       return [
         {
           type: "cultivation.gained",
           characterId: state.player.id,
-          amount: effect.amount,
+          baseAmount: settlement.baseAmount,
+          multiplierBps: settlement.multiplierBps,
+          amount: settlement.amount,
         },
       ]
+    }
     case "resource.change": {
       const settlement = settleResourceChange({
         current: state.player.acquired.resources[effect.resource],
-        config: resources,
+        config: context.resources,
         resource: effect.resource,
         requestedDelta: effect.amount,
       })

@@ -49,7 +49,11 @@ function renderYear(age: number, yearEvents: readonly DomainEvent[]): string[] {
     } else if (event.type === "cultivation.gained" && lastEventLine >= 0) {
       const line = lines[lastEventLine]
       if (line !== undefined) {
-        lines[lastEventLine] = `${line} 修为 +${event.amount}`
+        // v0.14：非中性倍率时标注 基础值×倍率⇒实际值（×1 不加噪音）
+        const gain = event.multiplierBps === 10000
+          ? `+${event.amount}`
+          : `+${event.amount}（${event.baseAmount} × ${(event.multiplierBps / 10000).toFixed(3)}）`
+        lines[lastEventLine] = `${line} 修为 ${gain}`
       }
     } else if (event.type === "resource.changed" && lastEventLine >= 0) {
       const line = lines[lastEventLine]

@@ -14,6 +14,7 @@ import {
   probabilityMajorBreakthrough,
 } from "../systems/cultivation/BreakthroughSystem.ts"
 import { validateCultivationConfig } from "../systems/cultivation/validateCultivationConfig.ts"
+import type { GlobalModifierRuntimeOptions } from "../systems/cultivation/globalModifiers.ts"
 import { validateLifeEventPools } from "../systems/life-events/validateLifeEventPools.ts"
 import type { ResourcesConfig } from "./resources/resource.types.ts"
 import { RESOURCE_CONFIG } from "../data/resources.ts"
@@ -24,10 +25,16 @@ export interface DispatchResult {
   events: DomainEvent[]
 }
 
-/** 修炼子系统注入项：配置必填，判定策略可选（默认配置成功率判定） */
+/**
+ * 修炼子系统注入项：配置必填，判定策略可选（默认配置成功率判定）。
+ * v0.14：modifiers 为全局修为修正的派生选项，缺省按 v0.14 暂定规则
+ * 从 GameState 派生（主灵根 + defaultBaseSpeedCapBps + 无临时加成）；
+ * 测试可注入完整快照（如中性 ×1）锁定与倍率无关的行为。
+ */
 export interface CultivationRuntimeOptions {
   config: CultivationConfig
   strategy?: MajorBreakthroughStrategy
+  modifiers?: GlobalModifierRuntimeOptions
 }
 
 /**
@@ -52,12 +59,19 @@ export interface CultivationRuntimeOptions {
  * v0.9 资源：resources 配置构造时注入并校验（非法即抛），经
  * resolveTick → LifeEventResolver → resolveEffect 决定 resource.change
  * 的上下限截断；initialState 的资源初值则来自 createInitialState 的配置。
+ *
+ * v0.14 修为倍率：cultivation.modifiers 派生选项（缺省按 v0.14 暂定
+ * 规则从 GameState 派生）经同一链路透传，LifeEventResolver 在每个
+ * Effect 结算前派生快照，cultivation.add 统一在 resolveEffect 结算——
+ * 修为增长速度变化会移动大境界突破的 RNG 消耗年份，事件流随之漂移
+ * 属预期，不做随机补齐。
  */
 export class GameEngine {
   private state: GameState
   private readonly pools: readonly LifeEventPoolDefinition[]
   private readonly cultivationConfig: CultivationConfig
   private readonly cultivationStrategy: MajorBreakthroughStrategy
+  private readonly modifierOptions: GlobalModifierRuntimeOptions
   private readonly resources: ResourcesConfig
   /** 构造时校验一次并缓存；非法配置下突破命令统一返回 CONFIG_INVALID */
   private readonly cultivationConfigErrors: readonly string[]
@@ -80,6 +94,7 @@ export class GameEngine {
     this.pools = pools
     this.cultivationConfig = cultivation.config
     this.cultivationStrategy = cultivation.strategy ?? probabilityMajorBreakthrough
+    this.modifierOptions = cultivation.modifiers ?? {}
     this.resources = resources
     this.cultivationConfigErrors = validateCultivationConfig(cultivation.config)
   }
@@ -137,7 +152,10 @@ export class GameEngine {
         events.push(event)
       }
 
-      const tickResult = resolveTick(state, this.pools, rng, this.resources)
+      const tickResult = resolveTick(state, this.pools, rng, {
+        resources: this.resources,
+        modifiers: this.modifierOptions,
+      })
       state = tickResult.state
       events.push(...tickResult.events)
       if (tickResult.terminated) {

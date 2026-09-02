@@ -5,6 +5,8 @@ import { resolveEffect } from "./effects/EffectResolver.ts"
 import { deepFreeze } from "../testing/deepFreeze.ts"
 import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import { createTestWorld } from "../testing/worldFixtures.ts"
+import { createNeutralModifiers } from "../testing/modifierFixtures.ts"
+import { RESOURCE_CONFIG } from "../data/resources.ts"
 
 function stateAtYear(year: number) {
   return { ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), time: { year } }
@@ -31,10 +33,11 @@ describe("applyEvent", () => {
     expect(next.player.cultivation.exp).toBe(5)
   })
 
-  it("cultivation.gained 累加修为 exp 且不修改传入的 state", () => {
+  it("cultivation.gained 只累加 amount（结算事实落地，不二次乘倍率）且不修改传入的 state", () => {
     const state = { ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } }, cultivation: { stage: "凡人", phase: null, exp: 15 }, life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null } } }
-    const next = applyEvent(state, { type: "cultivation.gained", characterId: "player", amount: 10 })
-    expect(next.player.cultivation.exp).toBe(25)
+    // 字段故意错开：若落地重算（10 × 20000 BPS = 20）会得到 35，正确行为是 15 + 7 = 22
+    const next = applyEvent(state, { type: "cultivation.gained", characterId: "player", baseAmount: 10, multiplierBps: 20000, amount: 7 })
+    expect(next.player.cultivation.exp).toBe(22)
     // 输入不被修改：stage / phase / 原对象保持原样
     expect(state.player.cultivation.exp).toBe(15)
     expect(next.player.cultivation).not.toBe(state.player.cultivation)
@@ -211,7 +214,7 @@ describe("applyEvent", () => {
 
   it("Test 8：flag.set 走 Effect → DomainEvent → applyEvent 链路落地为 true", () => {
     const state = stateAtYear(10)
-    const [domainEvent] = resolveEffect(state, { type: "flag.set", key: "has_method" })
+    const [domainEvent] = resolveEffect(state, { type: "flag.set", key: "has_method" }, { resources: RESOURCE_CONFIG, modifiers: createNeutralModifiers() })
     expect(domainEvent).toEqual({ type: "flag.set", key: "has_method" })
 
     const next = applyEvent(state, domainEvent ?? { type: "flag.set", key: "has_method" })
@@ -221,7 +224,7 @@ describe("applyEvent", () => {
 
   it("Test 9：flag.unset 落地为 false，flag.exists 随之翻转", () => {
     const state = { ...stateAtYear(10), flags: { has_method: true } }
-    const [domainEvent] = resolveEffect(state, { type: "flag.unset", key: "has_method" })
+    const [domainEvent] = resolveEffect(state, { type: "flag.unset", key: "has_method" }, { resources: RESOURCE_CONFIG, modifiers: createNeutralModifiers() })
     const next = applyEvent(state, domainEvent ?? { type: "flag.unset", key: "has_method" })
 
     expect(next.flags["has_method"]).toBe(false)
@@ -235,7 +238,7 @@ describe("applyEvent", () => {
       { ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), time: { year: 10 }, player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } }, cultivation: { stage: "凡人", phase: null, exp: 0 }, life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null } } },
     )
     expect(() => applyEvent(state, { type: "time.advanced", from: 10, to: 11 })).not.toThrow()
-    expect(() => applyEvent(state, { type: "cultivation.gained", characterId: "player", amount: 10 })).not.toThrow()
+    expect(() => applyEvent(state, { type: "cultivation.gained", characterId: "player", baseAmount: 10, multiplierBps: 10000, amount: 10 })).not.toThrow()
     expect(() => applyEvent(state, { type: "life_event.triggered", eventId: "e" })).not.toThrow()
     expect(() => applyEvent(state, { type: "flag.set", key: "k" })).not.toThrow()
     expect(() => applyEvent(state, { type: "flag.unset", key: "k" })).not.toThrow()

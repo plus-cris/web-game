@@ -4,6 +4,8 @@ import { createInitialState } from "./GameState.ts"
 import { deepFreeze } from "../testing/deepFreeze.ts"
 import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import { LIFE_EVENT_POOLS } from "../data/life-events.ts"
+import { CULTIVATION_CONFIG } from "../data/cultivation.ts"
+import { createNeutralModifiers } from "../testing/modifierFixtures.ts"
 import type { DomainEvent } from "./DomainEvent.ts"
 import type { Effect } from "./effects/Effect.ts"
 import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPoolDefinition.ts"
@@ -117,7 +119,8 @@ describe("GameEngine.dispatch(time.advance)", () => {
             )
             .map((effect) => effect.amount)
         } else if (event.type === "cultivation.gained") {
-          expect(pendingAmounts.shift()).toBe(event.amount)
+          // v0.14：数据表声明的是基础值，事件另携带结算后的 amount
+          expect(pendingAmounts.shift()).toBe(event.baseAmount)
         }
       }
       expect(pendingAmounts).toHaveLength(0)
@@ -177,7 +180,11 @@ describe("GameEngine.dispatch(time.advance)", () => {
         ],
       },
     ]
-    const engine = new GameEngine(initialStateAtAge10(5), pools)
+    // v0.14：注入中性 ×1 修正——本用例聚焦事件链机制，修为数值不被倍率放大
+    const engine = new GameEngine(initialStateAtAge10(5), pools, {
+      config: CULTIVATION_CONFIG,
+      modifiers: { cultivationGain: createNeutralModifiers().cultivationGain },
+    })
     const { state, events } = engine.dispatch({ type: "time.advance", amount: 2 })
 
     // tick 1：三个 Pool 依次结算，History / flag 在同一 tick 内向后传递

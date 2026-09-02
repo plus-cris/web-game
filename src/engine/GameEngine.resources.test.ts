@@ -7,6 +7,8 @@ import { createNewGame } from "../systems/genesis/createNewGame.ts"
 import { runLifeSimulation } from "../simulator/scenarios/life/runLifeSimulation.ts"
 import { runFullLifeSimulation } from "../simulator/cli.ts"
 import { createTestInnateProfile } from "../testing/characterFixtures.ts"
+import { createNeutralModifiers } from "../testing/modifierFixtures.ts"
+import { CULTIVATION_CONFIG } from "../data/cultivation.ts"
 import type { ResourcesConfig } from "./resources/resource.types.ts"
 import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPoolDefinition.ts"
 import type { DomainEvent } from "./DomainEvent.ts"
@@ -208,9 +210,14 @@ describe("自动因果链行为（自定义最小池，v0.9）", () => {
   }
 
   function runCausalLife(pools: readonly LifeEventPoolDefinition[], years: number) {
+    // v0.14：中性 ×1 修正——本组用例聚焦资源因果链，修为保持基础值口径
     const engine = new GameEngine(
       createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 42, innate: createTestInnateProfile() }),
       pools,
+      {
+        config: CULTIVATION_CONFIG,
+        modifiers: { cultivationGain: createNeutralModifiers().cultivationGain },
+      },
     )
     return engine.dispatch({ type: "time.advance", amount: years })
   }
@@ -395,19 +402,23 @@ describe("真气资源（v0.11）", () => {
   })
 })
 
-describe("v0.13 基线迁移：世界抽取消耗 RNG，事件流再次整体移动", () => {
+
+describe("v0.14 基线迁移：全局修为获取倍率统一结算", () => {
   /**
    * 金标史：
-   * - v0.11 → v0.12：投胎链新增一次 rng.int(-5, 5) 寿元抽取，事件流首次漂移。
-   * - v0.12 → v0.13（本次）：投胎链在寿元结算之后新增两次 rng.next() 世界抽取
-   *   （generateWorld：先灵气浓度、后世界背景），同一 RNG 流的后续人生事件
-   *   序列再次整体移动。属于 v0.13 规格内的预期变化，故重新采集金标：
-   * - 单局 seed=314159：寿元 76 与 v0.12 一致（世界抽取在寿元之后，
-   *   先天命格不受影响），世界 = 灵气稀薄 × 百宗并立，完整事件流 sha256；
-   * - full-life 200 局 seed=v011-baseline：境界分布 / 突破 / 修为 /
-   *   资源 / 事件计数整体漂移；naturalLifespan 统计逐键不变
-   *   （sum 15894 / min 65 / max 91 / avg 79.47）——寿元先于世界抽取的
-   *   直接证据。
+   * - v0.12 → v0.13：投胎链在寿元之后新增两次世界抽取，事件流整体漂移。
+   * - v0.13 → v0.14（本次）：所有 cultivation.add 在 Effect → DomainEvent
+   *   边界统一乘以全局修为倍率（主灵根亲和 × 世界参数，avg ≈ 1.27×）。
+   *   倍率计算本身零 RNG，但修为增速变化使大境界突破判定提前 /
+   *   延后，突破 RNG 消耗年份移动，后续人生事件流与聚合金标整体漂移——
+   *   属 v0.14 规格内预期，不做随机补齐。故重新采集金标：
+ * - 单局 seed=314159：寿元 76、世界 灵气稀薄 × 百宗并立、终局资源
+ *   与 v0.13 逐项一致（本局无突破命令，RNG 流不漂移，只有修为数值
+ *   被倍率放大：exp 1270 → 1376，倍率 11060 BPS）；完整事件流 sha256；
+   * - full-life 200 局 seed=v011-baseline：境界分布重心上移（大圆满
+   *   58 → 108、后期 104 → 80、初期 1 例消失），finalExp avg
+   *   1018 → 1279；naturalLifespan 统计逐键不变（15894 / 65 / 91 /
+   *   79.47）——倍率在投胎之后生效，先天结算不受漂移影响。
    */
   it("单局事件流金标（sha256）与终局状态", () => {
     const { finalState, events } = runLifeSimulation({
@@ -416,12 +427,19 @@ describe("v0.13 基线迁移：世界抽取消耗 RNG，事件流再次整体移
     })
 
     const hash = createHash("sha256").update(JSON.stringify(events)).digest("hex")
-    expect(hash).toBe("1fd568daf358b4784dedb7d6acc82f09a1d946447d243e564b8a6c1ac3a9843d")
-    // 寿元 76 < 80：角色在第 76 年寿终，终局封锁截断剩余循环（与 v0.12 一致）
+    expect(hash).toBe("34d7286c32481f983bfc05d5a70e0aeaa498fc12ab311b9b21ab440085d7d40f")
+    // 寿元 76 < 80：角色在第 76 年寿终，终局封锁截断剩余循环（与 v0.13 一致）
     expect(finalState.player.life.naturalLifespan).toBe(76)
     expect(finalState.player.life.lifespanLimit).toBe(76)
     expect(finalState.player.life.death).toEqual({ cause: "寿尽", age: 76, atYear: 76 })
-    expect(finalState.player.cultivation).toMatchObject({ stage: "凡人", phase: null, exp: 1270 })
+    // v0.14：本局倍率 11060 BPS = 基数 10000 + 主灵根亲和加成 2060
+    // + 灵气稀薄 -1000；全部 cultivation.gained 按此结算，事件携带完整事实
+    const firstGain = events.find(
+      (event): event is Extract<DomainEvent, { type: "cultivation.gained" }> =>
+        event.type === "cultivation.gained",
+    )
+    expect(firstGain).toMatchObject({ multiplierBps: 11060 })
+    expect(finalState.player.cultivation).toMatchObject({ stage: "凡人", phase: null, exp: 1376 })
     expect(finalState.player.acquired.resources["气血"]).toBe(49)
     expect(finalState.player.acquired.resources["灵石"]).toBe(12)
     expect(finalState.player.acquired.resources["声望"]).toBe(100)
@@ -435,43 +453,42 @@ describe("v0.13 基线迁移：世界抽取消耗 RNG，事件流再次整体移
 
     expect(result.total).toBe(200)
     expect(result.finalRealm).toEqual({
-      "炼气:后期": { count: 104, rate: 0.52 },
-      "炼气:大圆满": { count: 58, rate: 0.29 },
-      "炼气:中期": { count: 37, rate: 0.185 },
-      "炼气:初期": { count: 1, rate: 0.005 },
+      "炼气:后期": { count: 80, rate: 0.4 },
+      "炼气:大圆满": { count: 108, rate: 0.54 },
+      "炼气:中期": { count: 12, rate: 0.06 },
     })
     expect(result.stageBreakthroughs).toEqual({ count: 200, sum: 200, min: 1, max: 1, average: 1 })
-    expect(result.phaseBreakthroughs).toMatchObject({ count: 200, sum: 419, min: 0, max: 3, average: 2.095 })
-    expect(result.finalExp).toEqual({ count: 200, sum: 203641, min: 167, max: 1797, average: 1018.205 })
-    expect(result.resources["气血"]).toEqual({ count: 200, sum: 12733, min: 28, max: 75, average: 63.665 })
-    expect(result.resources["灵石"]).toEqual({ count: 200, sum: 2306, min: 0, max: 86, average: 11.53 })
-    expect(result.resources["声望"]).toEqual({ count: 200, sum: 14225, min: 10, max: 100, average: 71.125 })
+    expect(result.phaseBreakthroughs).toMatchObject({ count: 200, sum: 496, min: 1, max: 3, average: 2.48 })
+    expect(result.finalExp).toEqual({ count: 200, sum: 255785, min: 434, max: 2717, average: 1278.925 })
+    expect(result.resources["气血"]).toEqual({ count: 200, sum: 12577, min: 28, max: 75, average: 62.885 })
+    expect(result.resources["灵石"]).toEqual({ count: 200, sum: 2340, min: 0, max: 46, average: 11.7 })
+    expect(result.resources["声望"]).toEqual({ count: 200, sum: 14185, min: 15, max: 100, average: 70.925 })
     expect(result.resources["真气"]).toEqual({ count: 200, sum: 0, min: 0, max: 0, average: 0 })
-    // 寿元统计与 v0.12 基线逐键一致：世界抽取在寿元之后，先天结算不受漂移影响
+    // 寿元统计与 v0.13 基线逐键一致：修为倍率在投胎之后生效，先天结算不受漂移影响
     expect(result.naturalLifespan).toEqual({ count: 200, sum: 15894, min: 65, max: 91, average: 79.47 })
     expect(result.eventTotals).toEqual({
-      平淡的一天: 9881,
-      杂役磨砺: 4321,
-      萍水相逢: 1381,
+      平淡的一天: 9997,
+      杂役磨砺: 4251,
+      萍水相逢: 1364,
       云游老道: 200,
       老道传法: 200,
-      潜心修炼: 10167,
-      坊市购药: 523,
-      偶有所悟: 748,
-      古迹奇遇: 1567,
-      静养生息: 969,
+      潜心修炼: 10194,
+      坊市购药: 511,
+      偶有所悟: 762,
+      古迹奇遇: 1503,
+      静养生息: 935,
       寿终正寝: 200,
-      同道指点: 812,
+      同道指点: 756,
     })
     expect(result.outcomeTotals).toEqual({
-      "杂役磨砺:坚持磨炼": 2062,
-      "萍水相逢:擦肩而过": 763,
-      "潜心修炼:心神不宁": 4757,
-      "萍水相逢:得到指点": 618,
-      "古迹奇遇:只得残篇": 754,
-      "杂役磨砺:勉强完成": 2259,
-      "潜心修炼:心无旁骛": 5410,
-      "古迹奇遇:获得传承": 813,
+      "杂役磨砺:坚持磨炼": 2029,
+      "萍水相逢:擦肩而过": 745,
+      "潜心修炼:心神不宁": 4820,
+      "萍水相逢:得到指点": 619,
+      "古迹奇遇:只得残篇": 736,
+      "杂役磨砺:勉强完成": 2222,
+      "潜心修炼:心无旁骛": 5374,
+      "古迹奇遇:获得传承": 767,
     })
   })
 })

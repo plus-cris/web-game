@@ -115,3 +115,49 @@ describe("GameEngine 内容构造期校验", () => {
     ))
   })
 })
+
+describe("validateLifeEventPools cultivation.add 基础值（v0.14）", () => {
+  it("直接 effects 与 Outcome 分支的 cultivation.add amount 都必须是正安全整数", () => {
+    for (const amount of [0, -3, 2.5, Number.NaN, 2 ** 53]) {
+      // 直接 effects 事件
+      expect(validateLifeEventPools(poolWith({
+        id: "direct",
+        conditions: [],
+        weight: 1,
+        effects: [{ type: "cultivation.add", amount }],
+      }))).toEqual([
+        `pool "test_pool" event "direct": cultivation.add 的 amount 必须为正安全整数，收到 ${amount}`,
+      ])
+
+      // Outcome 分支事件
+      expect(validateLifeEventPools(poolWith({
+        id: "branched",
+        conditions: [],
+        weight: 1,
+        outcomes: [
+          {
+            id: "branch",
+            conditions: [{ type: "age.at_least", value: 10 }],
+            effects: [{ type: "cultivation.add", amount }],
+          },
+          { id: "fallback", conditions: [], effects: [] },
+        ],
+      }))).toEqual([
+        `pool "test_pool" event "branched": cultivation.add 的 amount 必须为正安全整数，收到 ${amount}`,
+      ])
+    }
+  })
+
+  it("正整数基础值合法，且生产数据表全量通过", () => {
+    expect(validateLifeEventPools(poolWith({
+      id: "direct",
+      conditions: [],
+      weight: 1,
+      effects: [
+        { type: "cultivation.add", amount: 1 },
+        { type: "cultivation.add", amount: 45 },
+      ],
+    }))).toEqual([])
+    expect(validateLifeEventPools(LIFE_EVENT_POOLS)).toEqual([])
+  })
+})

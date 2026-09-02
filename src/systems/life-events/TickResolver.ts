@@ -2,11 +2,18 @@ import type { GameState } from "../../engine/GameState.ts"
 import type { DomainEvent } from "../../engine/DomainEvent.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import { evaluateConditions } from "../../engine/conditions/evaluateCondition.ts"
-import type { ResourcesConfig } from "../../engine/resources/resource.types.ts"
 import { RESOURCE_CONFIG } from "../../data/resources.ts"
+import { NEUTRAL_CULTIVATION_GAIN } from "../cultivation/globalModifiers.ts"
 import { selectOne } from "./LifeEventScheduler.ts"
 import { resolveLifeEvent } from "./LifeEventResolver.ts"
+import type { LifeEventRuntimeOptions } from "./LifeEventResolver.ts"
 import type { LifeEventPoolDefinition } from "./LifeEventPoolDefinition.ts"
+
+/** 缺省与 LifeEventResolver 同口径：中性 ×1 修正 + 生产资源表（测试便利） */
+const DEFAULT_TICK_OPTIONS: LifeEventRuntimeOptions = {
+  resources: RESOURCE_CONFIG,
+  modifiers: { cultivationGain: NEUTRAL_CULTIVATION_GAIN },
+}
 
 export interface TickResolutionResult {
   state: GameState
@@ -42,12 +49,13 @@ export interface TickResolutionResult {
  *
  * resources（v0.9）：资源结算配置由 GameEngine 注入并透传给
  * LifeEventResolver → resolveEffect，本模块不持有也不校验。
+ * v0.14 起与修为修正派生选项一并收束为 LifeEventRuntimeOptions。
  */
 export function resolveTick(
   state: GameState,
   pools: readonly LifeEventPoolDefinition[],
   rng: RandomSource,
-  resources: ResourcesConfig = RESOURCE_CONFIG,
+  options: LifeEventRuntimeOptions = DEFAULT_TICK_OPTIONS,
 ): TickResolutionResult {
   const events: DomainEvent[] = []
   let terminated = false
@@ -74,7 +82,7 @@ export function resolveTick(
       if (!(pool.selection.replacement ?? false)) {
         excludedEventIds.add(definition.id)
       }
-      const resolution = resolveLifeEvent(state, definition, rng, resources)
+      const resolution = resolveLifeEvent(state, definition, rng, options)
       state = resolution.state
       events.push(...resolution.events)
       if (resolution.terminated) {

@@ -155,9 +155,9 @@ describe("resolveTick", () => {
 
     expect(events).toEqual([
       { type: "life_event.triggered", eventId: "unlocks" },
-      { type: "cultivation.gained", characterId: "player", amount: 10 },
+      { type: "cultivation.gained", characterId: "player", baseAmount: 10, multiplierBps: 10000, amount: 10 },
       { type: "life_event.triggered", eventId: "unlocked" },
-      { type: "cultivation.gained", characterId: "player", amount: 5 },
+      { type: "cultivation.gained", characterId: "player", baseAmount: 5, multiplierBps: 10000, amount: 5 },
     ])
   })
 
