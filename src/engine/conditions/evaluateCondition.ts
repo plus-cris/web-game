@@ -22,8 +22,9 @@ export function evaluateCondition(
     case "life.alive":
       return state.player.life.status === "alive"
     case "life.lifespan_reached":
-      // 寿命是本局常量但存在 GameState 中：条件只读状态，不回读内容表
-      return state.player.age >= state.player.life.lifespan
+      // v0.12：判定基准是 lifespanLimit（可被境界延寿推后），
+      // naturalLifespan 只是投胎定数；条件只读状态，不回读内容表
+      return state.player.age >= state.player.life.lifespanLimit
     case "cultivation.at_least":
       // 语义是累计修为下限：比较 cultivation.exp（v0.4 起 cultivation 是结构化状态）
       return state.player.cultivation.exp >= condition.value

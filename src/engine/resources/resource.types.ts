@@ -7,11 +7,11 @@
  * 新增资源时同表扩展，不在各处手写字面量）。
  */
 
-/** 资源 ID：v0.9 共三种，领域值中文 */
-export type ResourceId = "气血" | "灵石" | "声望"
+/** 资源 ID：v0.9 三种 + v0.11 真气，领域值中文 */
+export type ResourceId = "气血" | "灵石" | "声望" | "真气"
 
 /** ResourceId 的全量常量表：初始化与校验的唯一迭代源 */
-export const RESOURCE_IDS = ["气血", "灵石", "声望"] as const satisfies readonly ResourceId[]
+export const RESOURCE_IDS = ["气血", "灵石", "声望", "真气"] as const satisfies readonly ResourceId[]
 
 /** 单项资源配置：initial 落在 [min, max] 内，max=null 表示无上限 */
 export interface ResourceDefinition {

@@ -5,10 +5,9 @@ import {
   HOUR_BRANCH_ORDER,
   MONTH_BRANCH_ORDER,
 } from "../../data/reincarnation.ts"
-import { controls, generates, getBranchElement, getStemElement } from "./elements.ts"
+import { getBranchElement, getStemElement } from "./elements.ts"
 import type {
   Bazi,
-  DayPillarTier,
   EarthlyBranch,
   Element,
   HeavenlyStem,
@@ -61,23 +60,4 @@ export function getBaziElements(bazi: Bazi): readonly Element[] {
     getStemElement(bazi.hour.stem),
     getBranchElement(bazi.hour.branch),
   ]
-}
-
-export function getDayPillarTier(dayPillar: Pillar): DayPillarTier {
-  const stemElement = getStemElement(dayPillar.stem)
-  const branchElement = getBranchElement(dayPillar.branch)
-
-  if (stemElement === branchElement) {
-    return 1
-  }
-  if (generates(branchElement, stemElement)) {
-    return 2
-  }
-  if (generates(stemElement, branchElement)) {
-    return 3
-  }
-  if (controls(stemElement, branchElement)) {
-    return 4
-  }
-  return 5
 }

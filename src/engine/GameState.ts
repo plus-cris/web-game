@@ -1,8 +1,6 @@
 import { createRngState } from "./rng/RngState.ts"
 import type { RngState } from "./rng/RngState.ts"
 import type { CharacterInnateProfile } from "./CharacterProfile.ts"
-import { LIFE_CONFIG } from "../data/life.ts"
-import type { LifeConfig } from "../systems/life/life.types.ts"
 import { RESOURCE_CONFIG } from "../data/resources.ts"
 import { RESOURCE_IDS } from "./resources/resource.types.ts"
 import type { ResourceId, ResourcesConfig } from "./resources/resource.types.ts"
@@ -58,13 +56,17 @@ export interface DeathRecord {
 }
 
 /**
- * 生命状态（v0.5）：status 决定终局命令封锁，
- * lifespan 是本局固定寿命（来自 LifeConfig，运行期只读），
- * death 为 null 表示尚存活。
+ * 生命状态（v0.12）：status 决定终局命令封锁，death 为 null 表示尚存活。
+ *
+ * - naturalLifespan：投胎时确定的天生寿元，之后终身不变；
+ * - lifespanLimit：当前死亡年龄上限（age >= lifespanLimit 触发寿终），
+ *   未来境界延寿只修改它，开局时 === naturalLifespan；
+ * - 剩余寿元 = lifespanLimit - age，属派生值，不存入状态。
  */
 export interface LifeState {
   status: "alive" | "dead"
-  lifespan: number
+  naturalLifespan: number
+  lifespanLimit: number
   death: DeathRecord | null
 }
 
@@ -117,16 +119,18 @@ export interface GameState {
 }
 
 /**
- * createInitialState 的参数对象（v0.6）：先天资料必填——
- * 没有 innate 的 GameState 不完整，禁止 optional / 默认值绕过。
+ * createInitialState 的参数对象（v0.12）：先天资料与已结算寿元必填——
+ * 没有 innate / naturalLifespan 的 GameState 不完整，禁止 optional /
+ * 默认值绕过。寿元结算（LifeConfig + RNG）属于投胎链职责，
+ * 本函数只接收结算结果：不读 LifeConfig、不消耗 RNG。
  */
 export interface InitialStateOptions {
-  /** 人生 RNG 的种子（投胎消耗后的状态也经此处传入） */
+  /** 人生 RNG 的种子（投胎与寿元抽取消耗后的状态也经此处传入） */
   seed: number
   /** 先天命格：由投胎系统生成或测试 fixture 提供 */
   innate: CharacterInnateProfile
-  /** 提供时覆盖默认生命内容表（测试注入小寿命加速终局） */
-  life?: LifeConfig
+  /** 已结算的初始寿元：开局时即 naturalLifespan === lifespanLimit */
+  naturalLifespan: number
   /** 提供时覆盖默认资源内容表（测试注入小上下限验证截断） */
   resources?: ResourcesConfig
 }
@@ -142,10 +146,10 @@ function createInitialResources(config: ResourcesConfig): Record<ResourceId, num
 }
 
 export function createInitialState(options: InitialStateOptions): GameState {
-  const { seed, innate, life = LIFE_CONFIG } = options
+  const { seed, innate, naturalLifespan } = options
   const resources = options.resources ?? RESOURCE_CONFIG
-  if (!Number.isInteger(life.lifespan) || life.lifespan <= 0) {
-    throw new RangeError(`lifespan 必须为正有限整数，收到 ${life.lifespan}`)
+  if (!Number.isInteger(naturalLifespan) || naturalLifespan <= 0) {
+    throw new RangeError(`naturalLifespan 必须为正有限整数，收到 ${naturalLifespan}`)
   }
   const resourceErrors = validateResourcesConfig(resources)
   if (resourceErrors.length > 0) {
@@ -160,7 +164,8 @@ export function createInitialState(options: InitialStateOptions): GameState {
       cultivation: { stage: "凡人", phase: null, exp: 0 },
       life: {
         status: "alive",
-        lifespan: life.lifespan,
+        naturalLifespan,
+        lifespanLimit: naturalLifespan,
         death: null,
       },
       acquired: { resources: createInitialResources(resources) },

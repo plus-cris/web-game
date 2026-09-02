@@ -2,8 +2,11 @@
  * CLI 调试入口：跑一段 10 岁 → 寿终的人生模拟，按事件池分组输出。
  * console 输出只存在于本文件——引擎层不负责任何 UI 文案。
  *
- * v0.5：注入小型 LifeConfig（lifespan 26）演示完整终局——
- * 寿终正寝 触发、character.died 落地、死亡后人生流立即截止。
+ * v0.5：注入小型寿元配置演示完整终局——寿终正寝 触发、
+ * character.died 落地、死亡后人生流立即截止。
+ *
+ * v0.12：寿元由「基数 + 随机偏移 + 体质加成」结算；演示用配置将
+ * 偏移与体质系数归零，锁定 26 岁 ⇒ 输出稳定可 diff。
  *
  * v0.8：领域值（eventId / poolId / 死因 / flag key）已是中文，
  * 表现层直接展示领域值，不再维护 ID → 文案映射。
@@ -64,9 +67,13 @@ function renderYear(age: number, yearEvents: readonly DomainEvent[]): string[] {
 }
 
 function main(): void {
-  // 演示用小型寿命：26 岁 ⇒ 从 10 岁起的第 17 年触发终局
-  // 经生产工厂投胎：seed 决定命格，人生 RNG 从投胎结束处延续
-  const base = createNewGame({ seed: 20260901, life: { lifespan: 26 } })
+  // 演示用小型寿元：锁定 26 岁 ⇒ 从 10 岁起的第 17 年触发终局
+  // （偏移与体质系数归零，只演示终局链路本身）
+  // 经生产工厂投胎：seed 决定命格与寿元，人生 RNG 从投胎结束处延续
+  const base = createNewGame({
+    seed: 20260901,
+    life: { baseLifespan: 26, randomOffsetMin: 0, randomOffsetMax: 0, constitutionFactor: 0 },
+  })
   const initialState = {
     ...base,
     time: { year: 10 },
@@ -105,7 +112,7 @@ function main(): void {
     `—— 模拟结束：${finalState.player.age} 岁，${cultivation.stage}${cultivation.phase ? `·${cultivation.phase}` : ""}，修为 ${cultivation.exp}，seed=20260901`,
   )
   console.log(
-    `—— 后天资源：气血 ${resources["气血"]} / 灵石 ${resources["灵石"]} / 声望 ${resources["声望"]}`,
+    `—— 后天资源：气血 ${resources["气血"]} / 灵石 ${resources["灵石"]} / 声望 ${resources["声望"]} / 真气 ${resources["真气"]}`,
   )
   const death = finalState.player.life.death
   if (death !== null) {

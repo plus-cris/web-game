@@ -6,12 +6,10 @@ import type {
 } from "../engine/CharacterProfile.ts"
 
 describe("createTestInnateProfile", () => {
-  it("返回完整命格：八字四柱 / 日柱等级 / 主灵根 / 亲和 / 天赋 / 五属性", () => {
+  it("返回完整命格：八字四柱 / 主灵根 / 亲和 / 天赋 / 五属性", () => {
     const profile = createTestInnateProfile()
 
     expect(Object.keys(profile.bazi)).toEqual(["year", "month", "day", "hour"])
-    expect(profile.dayTier).toBeGreaterThanOrEqual(1)
-    expect(profile.dayTier).toBeLessThanOrEqual(5)
     expect(profile.sameElementCount).toBeGreaterThanOrEqual(0)
     expect(Object.keys(profile.attributes)).toHaveLength(5)
     for (const pillar of [profile.bazi.year, profile.bazi.month, profile.bazi.day, profile.bazi.hour]) {

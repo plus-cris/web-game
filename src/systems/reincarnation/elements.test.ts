@@ -6,7 +6,6 @@ import {
   getElementRelationCoefficient,
   getStemElement,
 } from "./elements.ts"
-import { getDayPillarTier } from "./bazi.ts"
 
 describe("五行映射", () => {
   it.each([
@@ -62,16 +61,11 @@ describe("五行生克", () => {
     expect(getElementRelationCoefficient("木", "金")).toBe(-0.25)
     expect(getElementRelationCoefficient("木", "土")).toBe(-0.5)
   })
-})
 
-describe("日柱五档", () => {
-  it.each([
-    [{ stem: "乙", branch: "卯" }, 1],
-    [{ stem: "甲", branch: "子" }, 2],
-    [{ stem: "壬", branch: "寅" }, 3],
-    [{ stem: "庚", branch: "寅" }, 4],
-    [{ stem: "甲", branch: "申" }, 5],
-  ] as const)("将 $stem$branch 判为第 %s 档", (pillar, expected) => {
-    expect(getDayPillarTier(pillar)).toBe(expected)
+  it("关系方向由 RELATION_COEFFICIENT 唯一决定：金生水 / 火克金 反向系数", () => {
+    // source 金 → target 水：SOURCE_GENERATES_TARGET = 1
+    expect(getElementRelationCoefficient("金", "水")).toBe(1)
+    // source 金 → target 火：TARGET_CONTROLS_SOURCE（火克金）= -0.25
+    expect(getElementRelationCoefficient("金", "火")).toBe(-0.25)
   })
 })

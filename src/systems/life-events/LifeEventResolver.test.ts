@@ -43,7 +43,7 @@ function stateWithConstitution(constitution: number): GameState {
       luck: 10,
     },
   })
-  const base = createInitialState({ seed: 1, innate })
+  const base = createInitialState({ naturalLifespan: 80, seed: 1, innate })
   return { ...base, time: { year: 20 }, player: { ...base.player, age: 20 } }
 }
 

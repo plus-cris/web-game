@@ -105,7 +105,7 @@ describe("GameEngine 内容构造期校验", () => {
       outcome("duplicate", []),
       outcome("duplicate", []),
     ]))
-    const initial = createInitialState({ seed: 1, innate: createTestInnateProfile() })
+    const initial = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
 
     expect(() => new GameEngine(initial, pools)).toThrowError(new RangeError(
       '人生事件配置非法：pool "test_pool" event "test_event": Outcome ID "duplicate" 重复；' +

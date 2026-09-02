@@ -1,12 +1,11 @@
 import {
   BRANCH_WEIGHT,
-  DAY_TIER_WEIGHT,
   EARTHLY_BRANCHES,
   SIXTY_JIAZI,
 } from "../../data/reincarnation.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import { weightedPick } from "../../engine/rng/weightedPick.ts"
-import { deriveHourPillar, deriveMonthPillar, getDayPillarTier } from "./bazi.ts"
+import { deriveHourPillar, deriveMonthPillar } from "./bazi.ts"
 import type { Bazi, EarthlyBranch, Pillar } from "./model.ts"
 
 function pickRequired<T>(
@@ -30,12 +29,12 @@ function pickYearPillar(rng: RandomSource): Pillar {
   return { ...pillar }
 }
 
+/**
+ * 日柱抽取：与年柱同为地支加权的六十甲子均匀抽样。
+ * （v0.12 起不再有档位权重层；抽取序列与结果与旧实现逐字节一致。）
+ */
 function pickDayPillar(rng: RandomSource): Pillar {
-  const pillar = pickRequired(
-    SIXTY_JIAZI,
-    (candidate) => BRANCH_WEIGHT[candidate.branch] * DAY_TIER_WEIGHT[getDayPillarTier(candidate)],
-    rng,
-  )
+  const pillar = pickRequired(SIXTY_JIAZI, (candidate) => BRANCH_WEIGHT[candidate.branch], rng)
   return { ...pillar }
 }
 

@@ -10,6 +10,7 @@ function contextAt(runIndex: number): SimulationRunContext {
 function sample(overrides: Partial<FullLifeSample> = {}): FullLifeSample {
   return {
     mainRootElement: "木",
+    naturalLifespan: 80,
     deathAge: 80,
     deathCause: "寿尽",
     finalRealm: "凡人",
@@ -22,7 +23,7 @@ function sample(overrides: Partial<FullLifeSample> = {}): FullLifeSample {
     outcomeCounts: {},
     intelligence: 10,
     cultivationInsightCount: 3,
-    finalResources: { 气血: 80, 灵石: 10, 声望: 0 },
+    finalResources: { 气血: 80, 灵石: 10, 声望: 0, 真气: 0 },
     ...overrides,
   }
 }
@@ -43,30 +44,33 @@ describe("fullLifeAggregator", () => {
     expect(result.total).toBe(0)
     expect(result.deathCause.寿尽).toEqual({ count: 0, rate: 0 })
     expect(result.finalRealm).toEqual({})
-    // v0.9：空样本时资源摘要三行齐全、count 0
-    expect(Object.keys(result.resources)).toEqual(["气血", "灵石", "声望"])
+    // v0.9 + v0.11：空样本时资源摘要四行齐全、count 0
+    expect(Object.keys(result.resources)).toEqual(["气血", "灵石", "声望", "真气"])
     expect(result.resources.气血).toEqual({ count: 0, sum: 0, min: 0, max: 0, average: 0 })
   })
 
-  it("resources 每种资源独立 NumericSummary 聚合（v0.9）", () => {
+  it("resources 每种资源独立 NumericSummary 聚合（v0.9；v0.11 真气同表）", () => {
     const result = aggregate([
-      sample({ finalResources: { 气血: 90, 灵石: 4, 声望: 25 } }),
-      sample({ finalResources: { 气血: 62, 灵石: 18, 声望: -40 } }),
-      sample({ finalResources: { 气血: 75, 灵石: 0, 声望: 90 } }),
+      sample({ finalResources: { 气血: 90, 灵石: 4, 声望: 25, 真气: 12 } }),
+      sample({ finalResources: { 气血: 62, 灵石: 18, 声望: -40, 真气: 0 } }),
+      sample({ finalResources: { 气血: 75, 灵石: 0, 声望: 90, 真气: 7 } }),
     ])
 
     expect(result.resources.气血).toEqual({ count: 3, sum: 227, min: 62, max: 90, average: 227 / 3 })
     expect(result.resources.灵石).toEqual({ count: 3, sum: 22, min: 0, max: 18, average: 22 / 3 })
     expect(result.resources.声望).toEqual({ count: 3, sum: 75, min: -40, max: 90, average: 25 })
+    expect(result.resources.真气).toEqual({ count: 3, sum: 19, min: 0, max: 12, average: 19 / 3 })
   })
 
-  it("total / deathAge / finalExp 聚合正确", () => {
+  it("total / naturalLifespan / deathAge / finalExp 聚合正确", () => {
     const result = aggregate([
-      sample({ deathAge: 80, finalExp: 100 }),
-      sample({ deathAge: 80, finalExp: 200 }),
+      sample({ naturalLifespan: 62, deathAge: 80, finalExp: 100 }),
+      sample({ naturalLifespan: 98, deathAge: 80, finalExp: 200 }),
     ])
 
     expect(result.total).toBe(2)
+    // v0.12：天生寿元独立聚合（延寿内容上线后 deathAge 将偏离它）
+    expect(result.naturalLifespan).toMatchObject({ count: 2, min: 62, max: 98, average: 80 })
     expect(result.deathAge).toMatchObject({ count: 2, min: 80, max: 80, average: 80 })
     expect(result.finalExp).toMatchObject({ count: 2, min: 100, max: 200, average: 150 })
   })

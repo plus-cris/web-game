@@ -1,5 +1,5 @@
 import { ATTRIBUTE_KEYS, ELEMENTS } from "../../../data/reincarnation.ts"
-import type { Element } from "../../../engine/CharacterProfile.ts"
+import type { Affinity, Element } from "../../../engine/CharacterProfile.ts"
 import type { SimulationAggregator } from "../../core/SimulationTypes.ts"
 import { addNumericValue, createNumericSummary } from "../../stats/NumericSummary.ts"
 import {
@@ -11,7 +11,11 @@ import type {
   CharacterGenesisSample,
   CharacterGenesisSimulationResult,
   CountRate,
+  LifespanByConstitutionEntry,
 } from "./CharacterGenesisTypes.ts"
+
+const AFFINITY_KEYS = ["wood", "fire", "earth", "metal", "water"] as const satisfies readonly
+  (keyof Affinity)[]
 
 function createCountRate(): CountRate {
   return { count: 0, rate: 0 }
@@ -33,6 +37,12 @@ function createElementDistribution(): Record<Element, CountRate> {
     金: createCountRate(),
     水: createCountRate(),
   }
+}
+
+function createAffinitySummaries(): Record<keyof Affinity, ReturnType<typeof createNumericSummary>> {
+  const entries = AFFINITY_KEYS.map((key) => [key, createNumericSummary()] as const)
+  // 收窄依据：AFFINITY_KEYS 是 keyof Affinity 的全量表，键集合完整覆盖
+  return Object.fromEntries(entries) as Record<keyof Affinity, ReturnType<typeof createNumericSummary>>
 }
 
 function createResult(): CharacterGenesisSimulationResult {
@@ -58,6 +68,10 @@ function createResult(): CharacterGenesisSimulationResult {
       same_element_sr: createCountRate(),
       same_element_ssr: createCountRate(),
     },
+    affinity: createAffinitySummaries(),
+    affinityTotal: createNumericSummary(),
+    naturalLifespan: createNumericSummary(),
+    lifespanByConstitution: {},
   }
 }
 
@@ -67,7 +81,7 @@ function setRate(entry: CountRate, denominator: number): void {
 
 export const characterGenesisAggregator = {
   create: createResult,
-  add(state, sample, _context) {
+  add(state, sample: CharacterGenesisSample, _context) {
     state.total++
     state.primaryElementDistribution[sample.mainRootElement].count++
     state.gradeDistribution[sample.grade].count++
@@ -79,6 +93,21 @@ export const characterGenesisAggregator = {
     for (const talentId of sample.talents) {
       state.talents[talentId].count++
     }
+    let affinitySum = 0
+    for (const key of AFFINITY_KEYS) {
+      addNumericValue(state.affinity[key], sample.affinity[key])
+      affinitySum += sample.affinity[key]
+    }
+    // 总和恒为 1650 的不变式由统计直接锁定（防公式回归破坏量纲）
+    addNumericValue(state.affinityTotal, affinitySum)
+    addNumericValue(state.naturalLifespan, sample.naturalLifespan)
+    // key 为先天体质的十进制字符串（String(number) 即十进制）
+    const constitutionKey = String(sample.attributes.constitution)
+    const entry = state.lifespanByConstitution[constitutionKey]
+      ?? { runs: 0, totalLifespan: 0, averageLifespan: 0 }
+    entry.runs++
+    entry.totalLifespan += sample.naturalLifespan
+    state.lifespanByConstitution[constitutionKey] = entry
   },
   finalize(state) {
     for (const element of ELEMENTS) {
@@ -93,6 +122,9 @@ export const characterGenesisAggregator = {
     }
     for (const talentId of CHARACTER_GENESIS_TALENT_IDS) {
       setRate(state.talents[talentId], state.total)
+    }
+    for (const entry of Object.values(state.lifespanByConstitution)) {
+      entry.averageLifespan = entry.runs === 0 ? 0 : entry.totalLifespan / entry.runs
     }
     return state
   },

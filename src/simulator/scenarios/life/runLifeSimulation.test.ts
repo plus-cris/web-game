@@ -7,15 +7,15 @@ import { runLifeSimulation } from "./runLifeSimulation.ts"
 
 function initialStateAtAge10(seed: number) {
   return {
-    ...createInitialState({ seed, innate: createTestInnateProfile() }),
+    ...createInitialState({ naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
     time: { year: 10 },
     player: {
       id: "player",
       age: 10,
       innate: createTestInnateProfile(),
-      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0 } },
+      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } },
       cultivation: { stage: "凡人", phase: null, exp: 0 },
-      life: { status: "alive" as const, lifespan: 80, death: null },
+      life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null },
     },
   }
 }
@@ -75,7 +75,7 @@ describe("runLifeSimulation", () => {
   })
 
   it("寿终年份立即停止：finalState 停在死亡年，事件流终于 character.died，无重复 GAME_ALREADY_ENDED", () => {
-    const base = createInitialState({ seed: 9, innate: createTestInnateProfile(), life: { lifespan: 26 } })
+    const base = createInitialState({ seed: 9, innate: createTestInnateProfile(), naturalLifespan: 26 })
     const initialState = {
       ...base,
       time: { year: 10 },
@@ -100,7 +100,7 @@ describe("runLifeSimulation", () => {
 
   it("同 seed + 短寿命 ⇒ 相同死亡年份与完整事件流", () => {
     const makeInitial = () => {
-      const base = createInitialState({ seed: 5, innate: createTestInnateProfile(), life: { lifespan: 15 } })
+      const base = createInitialState({ seed: 5, innate: createTestInnateProfile(), naturalLifespan: 15 })
       return { ...base, time: { year: 10 }, player: { ...base.player, age: 10 } }
     }
     const runA = runLifeSimulation({ initialState: makeInitial(), years: 30 })

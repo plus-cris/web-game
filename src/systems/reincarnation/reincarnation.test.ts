@@ -9,8 +9,6 @@ describe("reincarnate", () => {
       const result = reincarnate(new SeededRandom(seed))
 
       expect(result.mainRootElement).toBe(getStemElement(result.bazi.day.stem))
-      expect(result.dayTier).toBeGreaterThanOrEqual(1)
-      expect(result.dayTier).toBeLessThanOrEqual(5)
       expect(result.sameElementCount).toBeGreaterThanOrEqual(1)
       expect(result.sameElementCount).toBeLessThanOrEqual(8)
       expect(Object.keys(result.affinity).sort()).toEqual(["earth", "fire", "metal", "water", "wood"])

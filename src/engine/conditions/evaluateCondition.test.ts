@@ -39,29 +39,29 @@ function innateWithIntelligence(intelligence: number) {
 
 describe("evaluateCondition / evaluateConditions", () => {
   it("age.at_least 在边界值上满足（>=）", () => {
-    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0 } }, cultivation: { stage: "凡人", phase: null, exp: 0 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
+    const state = { ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } }, cultivation: { stage: "凡人", phase: null, exp: 0 }, life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null } } }
     expect(evaluateCondition({ type: "age.at_least", value: 10 }, state, new StubRng([]))).toBe(true)
     expect(evaluateCondition({ type: "age.at_least", value: 11 }, state, new StubRng([]))).toBe(false)
   })
 
   it("cultivation.at_least 在边界值上满足（>=）", () => {
-    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0 } }, cultivation: { stage: "凡人", phase: null, exp: 30 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
+    const state = { ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } }, cultivation: { stage: "凡人", phase: null, exp: 30 }, life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null } } }
     expect(evaluateCondition({ type: "cultivation.at_least", value: 30 }, state, new StubRng([]))).toBe(true)
     expect(evaluateCondition({ type: "cultivation.at_least", value: 31 }, state, new StubRng([]))).toBe(false)
   })
 
   it("conditions 全部满足才通过，任一不满足即失败", () => {
-    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 15, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0 } }, cultivation: { stage: "凡人", phase: null, exp: 0 }, life: { status: "alive" as const, lifespan: 80, death: null } } }
+    const state = { ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 15, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } }, cultivation: { stage: "凡人", phase: null, exp: 0 }, life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null } } }
     expect(evaluateConditions([{ type: "age.at_least", value: 10 }, { type: "age.at_least", value: 12 }], state, new StubRng([]))).toBe(true)
     expect(evaluateConditions([{ type: "age.at_least", value: 10 }, { type: "age.at_least", value: 18 }], state, new StubRng([]))).toBe(false)
   })
 
   it("空条件列表视为满足", () => {
-    expect(evaluateConditions([], createInitialState({ seed: 1, innate: createTestInnateProfile() }), new StubRng([]))).toBe(true)
+    expect(evaluateConditions([], createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), new StubRng([]))).toBe(true)
   })
 
   it("flag.exists / flag.not_exists 按 === true 判定（unset 或缺省都算不存在）", () => {
-    const state = { ...createInitialState({ seed: 1, innate: createTestInnateProfile() }), flags: { joined_sect: true, left_sect: false } }
+    const state = { ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), flags: { joined_sect: true, left_sect: false } }
     expect(evaluateCondition({ type: "flag.exists", key: "joined_sect" }, state, new StubRng([]))).toBe(true)
     expect(evaluateCondition({ type: "flag.not_exists", key: "joined_sect" }, state, new StubRng([]))).toBe(false)
     // 显式 false 与从未设置的 key 都视为不存在
@@ -72,9 +72,9 @@ describe("evaluateCondition / evaluateConditions", () => {
   })
 
   it("Test 5：event.occurred 事件发生前 false，发生后 true", () => {
-    const before = createInitialState({ seed: 1, innate: createTestInnateProfile() })
+    const before = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
     const after = {
-      ...createInitialState({ seed: 1, innate: createTestInnateProfile() }),
+      ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
       eventHistory: { occurrences: { 云游老道: { count: 1, lastTriggeredAt: 12 } } },
     }
     const condition = { type: "event.occurred", eventId: "云游老道" } as const
@@ -84,7 +84,7 @@ describe("evaluateCondition / evaluateConditions", () => {
 
   it("Test 6：event.occurred minCount 逐级判定（0→false，1→false，2→true）", () => {
     const withCount = (count: number) => ({
-      ...createInitialState({ seed: 1, innate: createTestInnateProfile() }),
+      ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
       eventHistory: { occurrences: { sect_mission: { count, lastTriggeredAt: 12 } } },
     })
     const condition = { type: "event.occurred", eventId: "sect_mission", minCount: 2 } as const
@@ -95,9 +95,9 @@ describe("evaluateCondition / evaluateConditions", () => {
   })
 
   it("Test 7：event.not_occurred 事件发生前 true，发生后 false", () => {
-    const before = createInitialState({ seed: 1, innate: createTestInnateProfile() })
+    const before = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
     const after = {
-      ...createInitialState({ seed: 1, innate: createTestInnateProfile() }),
+      ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
       eventHistory: { occurrences: { 云游老道: { count: 1, lastTriggeredAt: 12 } } },
     }
     const condition = { type: "event.not_occurred", eventId: "云游老道" } as const
@@ -107,7 +107,7 @@ describe("evaluateCondition / evaluateConditions", () => {
 
   it("求值不修改传入 State（冻结入参，含 history / flags 读取路径）", () => {
     const state = deepFreeze({
-      ...createInitialState({ seed: 1, innate: createTestInnateProfile() }),
+      ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
       eventHistory: { occurrences: { e: { count: 2, lastTriggeredAt: 5 } } },
       flags: { k: true },
     })
@@ -127,12 +127,21 @@ describe("evaluateCondition / evaluateConditions", () => {
   })
 })
 
-describe("life 条件（v0.5 终局）", () => {
-  function stateAtLife(age: number, lifespan: number, status: "alive" | "dead" = "alive") {
-    const base = createInitialState({ seed: 1, innate: createTestInnateProfile(), life: { lifespan } })
+describe("life 条件（v0.5 终局 / v0.12 双寿元）", () => {
+  function stateAtLife(
+    age: number,
+    lifespan: number,
+    status: "alive" | "dead" = "alive",
+    lifespanLimit = lifespan,
+  ) {
+    const base = createInitialState({ seed: 1, innate: createTestInnateProfile(), naturalLifespan: lifespan })
     return {
       ...base,
-      player: { ...base.player, age, life: { status, lifespan, death: null } },
+      player: {
+        ...base.player,
+        age,
+        life: { status, naturalLifespan: lifespan, lifespanLimit, death: null },
+      },
     }
   }
 
@@ -141,10 +150,17 @@ describe("life 条件（v0.5 终局）", () => {
     expect(evaluateCondition({ type: "life.alive" }, stateAtLife(80, 80, "dead"), new StubRng([]))).toBe(false)
   })
 
-  it("life.lifespan_reached 在边界值上满足（age >= lifespan）", () => {
+  it("life.lifespan_reached 在边界值上满足（age >= lifespanLimit）", () => {
     expect(evaluateCondition({ type: "life.lifespan_reached" }, stateAtLife(79, 80), new StubRng([]))).toBe(false)
     expect(evaluateCondition({ type: "life.lifespan_reached" }, stateAtLife(80, 80), new StubRng([]))).toBe(true)
     expect(evaluateCondition({ type: "life.lifespan_reached" }, stateAtLife(81, 80), new StubRng([]))).toBe(true)
+  })
+
+  it("v0.12：判定基准是 lifespanLimit，naturalLifespan 不参与终局判定", () => {
+    // 天生寿元 80，但 lifespanLimit 被延寿到 90：80 岁未寿尽
+    expect(evaluateCondition({ type: "life.lifespan_reached" }, stateAtLife(80, 80, "alive", 90), new StubRng([]))).toBe(false)
+    expect(evaluateCondition({ type: "life.lifespan_reached" }, stateAtLife(89, 80, "alive", 90), new StubRng([]))).toBe(false)
+    expect(evaluateCondition({ type: "life.lifespan_reached" }, stateAtLife(90, 80, "alive", 90), new StubRng([]))).toBe(true)
   })
 
   it("life 条件求值零随机、零 mutation（冻结入参）", () => {
@@ -162,7 +178,7 @@ describe("life 条件（v0.5 终局）", () => {
 
 describe("attribute.at_least 条件（v0.6 随机属性判定）", () => {
   function stateWithIntelligence(intelligence: number, age = 20) {
-    const base = createInitialState({ seed: 1, innate: innateWithIntelligence(intelligence) })
+    const base = createInitialState({ naturalLifespan: 80, seed: 1, innate: innateWithIntelligence(intelligence) })
     return { ...base, time: { year: age }, player: { ...base.player, age } }
   }
 
@@ -203,7 +219,7 @@ describe("attribute.at_least 条件（v0.6 随机属性判定）", () => {
     const innate = createTestInnateProfile({
       attributes: { constitution: 3, intelligence: 10, willpower: 7, charisma: 0, luck: -2 },
     })
-    const base = createInitialState({ seed: 1, innate })
+    const base = createInitialState({ naturalLifespan: 80, seed: 1, innate })
     for (const [attribute, raw] of [
       ["constitution", 3],
       ["luck", -2],
@@ -233,12 +249,12 @@ describe("attribute.at_least 条件（v0.6 随机属性判定）", () => {
 
 describe("RNG 消耗契约（v0.6）", () => {
   function stateWithIntelligence(intelligence: number, age = 20) {
-    const base = createInitialState({ seed: 1, innate: innateWithIntelligence(intelligence) })
+    const base = createInitialState({ naturalLifespan: 80, seed: 1, innate: innateWithIntelligence(intelligence) })
     return { ...base, time: { year: age }, player: { ...base.player, age } }
   }
 
   it("确定性条件（age/life/cultivation/flag/event）消耗 0 次 RNG", () => {
-    const base = createInitialState({ seed: 1, innate: createTestInnateProfile() })
+    const base = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
     const state = deepFreeze({
       ...base,
       time: { year: 20 },
@@ -248,7 +264,7 @@ describe("RNG 消耗契约（v0.6）", () => {
         cultivation: { stage: "凡人", phase: null, exp: 50 },
         // lifespan=20 让 lifespan_reached 为 true：本用例验证的是「零 RNG 消耗」，
         // 需要全部条件实际求值为 true 才能证明每条路径都走过了
-        life: { status: "alive" as const, lifespan: 20, death: null },
+        life: { status: "alive" as const, naturalLifespan: 20, lifespanLimit: 20, death: null },
       },
       eventHistory: { occurrences: { e: { count: 2, lastTriggeredAt: 5 } } },
       flags: { k: true },

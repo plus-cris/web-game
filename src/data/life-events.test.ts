@@ -53,7 +53,7 @@ function outcomesOf(poolId: string, eventId: string) {
 
 /** age 可调、功法 flag 可控的测试状态（intelligence 由 fixture 默认提供） */
 function stateWith(flags: Record<string, boolean>, age: number) {
-  const base = createInitialState({ seed: 1, innate: createTestInnateProfile() })
+  const base = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
   return {
     ...base,
     time: { year: age },
@@ -61,7 +61,7 @@ function stateWith(flags: Record<string, boolean>, age: number) {
     player: {
       ...base.player,
       age,
-      life: { status: "alive" as const, lifespan: 80, death: null },
+      life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null },
     },
   }
 }

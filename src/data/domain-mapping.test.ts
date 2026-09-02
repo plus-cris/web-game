@@ -1,3 +1,4 @@
+import type { LifeConfig } from "../systems/life/life.types.ts"
 import { describe, expect, it } from "vitest"
 import { CULTIVATION_CONFIG } from "./cultivation.ts"
 import { LIFE_EVENT_POOLS } from "./life-events.ts"
@@ -24,6 +25,11 @@ import { fullLifeScenario } from "../simulator/scenarios/full-life/FullLifeScena
 import { FULL_LIFE_DEATH_CAUSES } from "../simulator/scenarios/full-life/FullLifeTypes.ts"
 import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import type { MajorBreakthroughStrategy } from "../systems/cultivation/cultivation.types.ts"
+
+/** 锁定寿元的测试 LifeConfig：偏移与体质系数归零，寿元恒等于 n */
+function fixedLife(n: number): LifeConfig {
+  return { baseLifespan: n, randomOffsetMin: 0, randomOffsetMax: 0, constitutionFactor: 0 }
+}
 
 /**
  * 领域值中文化的总验收（v0.8 重构）：
@@ -126,12 +132,12 @@ describe("修炼境界领域值（中文）", () => {
   })
 
   it("createInitialState 默认从 凡人:根基 起步（stage=凡人, phase=null）", () => {
-    const state = createInitialState({ seed: 1, innate: createTestInnateProfile() })
+    const state = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
     expect(state.player.cultivation).toEqual({ stage: "凡人", phase: null, exp: 0 })
   })
 
   it("凡人突破成功后进入 炼气·初期（stage=炼气, phase=初期）", () => {
-    const base = createInitialState({ seed: 11, innate: createTestInnateProfile() })
+    const base = createInitialState({ naturalLifespan: 80, seed: 11, innate: createTestInnateProfile() })
     const alwaysSucceed: MajorBreakthroughStrategy = { decide: () => true }
     const engine = new GameEngine(
       {
@@ -171,20 +177,21 @@ describe("死因领域值（中文）", () => {
 })
 
 describe("后天资源领域值（中文，v0.9）", () => {
-  it("资源配置三键齐全：气血 / 灵石 / 声望", () => {
-    expect(Object.keys(RESOURCE_CONFIG)).toEqual(["气血", "灵石", "声望"])
-    expect(RESOURCE_IDS).toEqual(["气血", "灵石", "声望"])
+  it("资源配置四键齐全：气血 / 灵石 / 声望 / 真气（v0.11 增真气）", () => {
+    expect(Object.keys(RESOURCE_CONFIG)).toEqual(["气血", "灵石", "声望", "真气"])
+    expect(RESOURCE_IDS).toEqual(["气血", "灵石", "声望", "真气"])
   })
 
-  it("资源数值口径：气血 0~100 初值 100，灵石 0~∞ 初值 0，声望 -100~100 初值 0", () => {
+  it("资源数值口径：气血 0~100 初值 100，灵石 0~∞ 初值 0，声望 -100~100 初值 0，真气 0~∞ 初值 0", () => {
     expect(RESOURCE_CONFIG["气血"]).toEqual({ initial: 100, min: 0, max: 100 })
     expect(RESOURCE_CONFIG["灵石"]).toEqual({ initial: 0, min: 0, max: null })
     expect(RESOURCE_CONFIG["声望"]).toEqual({ initial: 0, min: -100, max: 100 })
+    expect(RESOURCE_CONFIG["真气"]).toEqual({ initial: 0, min: 0, max: null })
   })
 
   it("createInitialState 默认落表：acquired.resources 与配置初值一致", () => {
-    const state = createInitialState({ seed: 1, innate: createTestInnateProfile() })
-    expect(state.player.acquired.resources).toEqual({ 气血: 100, 灵石: 0, 声望: 0 })
+    const state = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
+    expect(state.player.acquired.resources).toEqual({ 气血: 100, 灵石: 0, 声望: 0, 真气: 0 })
   })
 })
 
@@ -245,7 +252,7 @@ describe("端到端中文领域键（full-life 单局）", () => {
   const REALM_PATTERN = /^(凡人|炼气)(:(初期|中期|后期|大圆满))?$/
 
   it("eventHistory / flags / 境界键 / 事件计数 / 复合 Outcome 键全部中文且可序列化", () => {
-    const sample = fullLifeScenario.run({ runIndex: 0, seed: 20260901 }, { life: { lifespan: 40 } })
+    const sample = fullLifeScenario.run({ runIndex: 0, seed: 20260901 }, { life: fixedLife(40) })
 
     expect(sample.deathCause).toBe("寿尽")
     expect(sample.finalRealm).toMatch(REALM_PATTERN)
@@ -263,7 +270,7 @@ describe("端到端中文领域键（full-life 单局）", () => {
   it("聚合结果动态键为中文（境界键 / 事件键 / 复合 Outcome 键 / 死因 / 五行）", () => {
     const state = fullLifeAggregator.create()
     for (let index = 0; index < 5; index++) {
-      const sample = fullLifeScenario.run({ runIndex: index, seed: 1000 + index }, { life: { lifespan: 40 } })
+      const sample = fullLifeScenario.run({ runIndex: index, seed: 1000 + index }, { life: fixedLife(40) })
       fullLifeAggregator.add(state, sample, { runIndex: index, seed: 1000 + index })
     }
     const result = fullLifeAggregator.finalize(state)

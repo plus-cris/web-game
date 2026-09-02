@@ -9,7 +9,6 @@ export type {
   CharacterAttributeKey,
   CharacterAttributes,
   CharacterInnateProfile,
-  DayPillarTier,
   EarthlyBranch,
   Element,
   HeavenlyStem,

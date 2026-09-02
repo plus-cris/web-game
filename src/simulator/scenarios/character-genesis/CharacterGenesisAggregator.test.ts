@@ -92,6 +92,8 @@ describe("characterGenesisAggregator", () => {
       },
       talents: ["same_element_sr"],
       sameElementCount: 4,
+      affinity: { wood: 1200, fire: 600, earth: -300, metal: -150, water: 300 },
+      naturalLifespan: 85,
     })
     const state = characterGenesisAggregator.create()
 
@@ -110,6 +112,15 @@ describe("characterGenesisAggregator", () => {
       average: 10,
     })
     expect(result.talents.same_element_sr).toEqual({ count: 1, rate: 1 })
+    expect(result.affinity.wood).toEqual({ count: 1, sum: 1200, min: 1200, max: 1200, average: 1200 })
+    // 不变式锁：五项之和恒为 1650
+    expect(result.affinityTotal).toEqual({ count: 1, sum: 1650, min: 1650, max: 1650, average: 1650 })
+    expect(result.naturalLifespan).toEqual({ count: 1, sum: 85, min: 85, max: 85, average: 85 })
+    expect(result.lifespanByConstitution["10"]).toEqual({
+      runs: 1,
+      totalLifespan: 85,
+      averageLifespan: 85,
+    })
     expect(sample).toEqual({
       mainRootElement: "木",
       grade: "SR",
@@ -122,6 +133,44 @@ describe("characterGenesisAggregator", () => {
       },
       talents: ["same_element_sr"],
       sameElementCount: 4,
+      affinity: { wood: 1200, fire: 600, earth: -300, metal: -150, water: 300 },
+      naturalLifespan: 85,
     })
+  })
+
+  it("v0.12：真实投胎的亲和度均值近似对称（各 ≈ 330），总和恒 1650", () => {
+    const { result } = runGenesisSimulation()
+
+    for (const key of ["wood", "fire", "earth", "metal", "water"] as const) {
+      expect(result.affinity[key].count).toBe(1_000)
+      expect(Math.abs(result.affinity[key].average - 330)).toBeLessThan(10)
+    }
+    // 不变式：每局五项之和恒为 1650（min === max === average === 1650）
+    expect(result.affinityTotal).toMatchObject({
+      count: 1_000,
+      min: 1650,
+      max: 1650,
+      average: 1650,
+    })
+  })
+
+  it("v0.12：初始寿元落在理论范围且按体质分组平均为 70±5+体质", () => {
+    const { result } = runGenesisSimulation()
+
+    expect(result.naturalLifespan.count).toBe(1_000)
+    expect(result.naturalLifespan.min).toBeGreaterThanOrEqual(62)
+    expect(result.naturalLifespan.max).toBeLessThanOrEqual(98)
+    // 平均寿元接近 80（体质均值约 10）
+    expect(Math.abs(result.naturalLifespan.average - 80)).toBeLessThan(2)
+
+    // 体质分组：每组平均寿元 = 70 + 组体质 + 0（随机偏移均值）± 抽样容差
+    const entries = Object.entries(result.lifespanByConstitution)
+    expect(entries.length).toBeGreaterThan(0)
+    for (const [constitutionKey, entry] of entries) {
+      const constitution = Number(constitutionKey)
+      expect(entry.averageLifespan).toBeGreaterThan(0)
+      // 随机偏移 ∈ [-5,5] ⇒ 组均值 = 70 + 体质 ± 5 的抽样波动
+      expect(Math.abs(entry.averageLifespan - (70 + constitution))).toBeLessThanOrEqual(5)
+    }
   })
 })

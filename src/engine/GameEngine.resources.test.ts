@@ -1,12 +1,20 @@
+import type { LifeConfig } from "../systems/life/life.types.ts"
 import { describe, expect, it } from "vitest"
+import { createHash } from "node:crypto"
 import { GameEngine } from "./GameEngine.ts"
 import { createInitialState } from "./GameState.ts"
 import { createNewGame } from "../systems/genesis/createNewGame.ts"
 import { runLifeSimulation } from "../simulator/scenarios/life/runLifeSimulation.ts"
+import { runFullLifeSimulation } from "../simulator/cli.ts"
 import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import type { ResourcesConfig } from "./resources/resource.types.ts"
 import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPoolDefinition.ts"
 import type { DomainEvent } from "./DomainEvent.ts"
+
+/** 锁定寿元的测试 LifeConfig：偏移与体质系数归零，寿元恒等于 n */
+function fixedLife(n: number): LifeConfig {
+  return { baseLifespan: n, randomOffsetMin: 0, randomOffsetMax: 0, constitutionFactor: 0 }
+}
 
 /** 单事件池：每年必触发（chance 1 + 单候选抽取） */
 function singleEventPool(poolId: string, order: number, event: {
@@ -26,7 +34,7 @@ function singleEventPool(poolId: string, order: number, event: {
   } as LifeEventPoolDefinition
 }
 
-type DomainEventEffectShorthand = ReadonlyArray<{ type: "resource.change"; resource: "气血" | "灵石" | "声望"; amount: number } | { type: "cultivation.add"; amount: number }>
+type DomainEventEffectShorthand = ReadonlyArray<{ type: "resource.change"; resource: "气血" | "灵石" | "声望" | "真气"; amount: number } | { type: "cultivation.add"; amount: number }>
 
 describe("GameEngine 资源注入（v0.9）", () => {
   it("非法资源配置 ⇒ 构造期抛错", () => {
@@ -34,10 +42,11 @@ describe("GameEngine 资源注入（v0.9）", () => {
       气血: { initial: 100, min: 50, max: 40 }, // min > max
       灵石: { initial: 0, min: 0, max: null },
       声望: { initial: 0, min: -100, max: 100 },
+      真气: { initial: 0, min: 0, max: null },
     }
     expect(
       () =>
-        new GameEngine(createInitialState({ seed: 1, innate: createTestInnateProfile() }), [], undefined, bad),
+        new GameEngine(createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), [], undefined, bad),
     ).toThrow(/资源配置非法/)
   })
 
@@ -54,9 +63,11 @@ describe("GameEngine 资源注入（v0.9）", () => {
       气血: { initial: 90, min: 0, max: 200 },
       灵石: { initial: 0, min: 0, max: null },
       声望: { initial: 0, min: -100, max: 100 },
+      真气: { initial: 0, min: 0, max: null },
     }
     const runWith = (config: ResourcesConfig) => {
       const state = createInitialState({
+        naturalLifespan: 80,
         seed: 7,
         innate: createTestInnateProfile(),
         resources: config,
@@ -68,7 +79,7 @@ describe("GameEngine 资源注入（v0.9）", () => {
     const wideRun = runWith(wide)
     // 生产表 max=100：90 + 50 截断为 100
     const defaultRun = (() => {
-      const state = createInitialState({ seed: 7, innate: createTestInnateProfile() })
+      const state = createInitialState({ naturalLifespan: 80, seed: 7, innate: createTestInnateProfile() })
       state.player.acquired.resources["气血"] = 90
       const engine = new GameEngine(state, pools)
       return engine.dispatch({ type: "time.advance", amount: 1 })
@@ -92,11 +103,11 @@ describe("GameEngine 资源注入（v0.9）", () => {
 
   it("resource.changed 事件流自洽：after = before + appliedDelta，且与前一同资源事件衔接", () => {
     const { finalState, events } = runLifeSimulation({
-      initialState: createNewGame({ seed: 20260901, life: { lifespan: 40 } }),
+      initialState: createNewGame({ seed: 20260901, life: fixedLife(40) }),
       years: 40,
     })
 
-    const lastAfter: Partial<Record<"气血" | "灵石" | "声望", number>> = {}
+    const lastAfter: Partial<Record<"气血" | "灵石" | "声望" | "真气", number>> = {}
     let changedCount = 0
     for (const event of events) {
       if (event.type !== "resource.changed") {
@@ -124,7 +135,7 @@ describe("GameEngine 资源注入（v0.9）", () => {
 })
 
 describe("确定性（同 seed + 同命令序列 ⇒ 完全相同局面，v0.9）", () => {
-  const commands = { life: { lifespan: 40 } } as const
+  const commands = { life: fixedLife(40) } as const
 
   it("生产池下两次完整人生：状态与事件流逐字节一致", () => {
     const runA = runLifeSimulation({
@@ -146,11 +157,11 @@ describe("确定性（同 seed + 同命令序列 ⇒ 完全相同局面，v0.9�
 
   it("不同 seed ⇒ 事件流不同（资源路径参与分流）", () => {
     const runA = runLifeSimulation({
-      initialState: createNewGame({ seed: 111, life: { lifespan: 40 } }),
+      initialState: createNewGame({ seed: 111, life: fixedLife(40) }),
       years: 40,
     })
     const runB = runLifeSimulation({
-      initialState: createNewGame({ seed: 222, life: { lifespan: 40 } }),
+      initialState: createNewGame({ seed: 222, life: fixedLife(40) }),
       years: 40,
     })
 
@@ -197,7 +208,7 @@ describe("自动因果链行为（自定义最小池，v0.9）", () => {
 
   function runCausalLife(pools: readonly LifeEventPoolDefinition[], years: number) {
     const engine = new GameEngine(
-      createInitialState({ seed: 42, innate: createTestInnateProfile() }),
+      createInitialState({ naturalLifespan: 80, seed: 42, innate: createTestInnateProfile() }),
       pools,
     )
     return engine.dispatch({ type: "time.advance", amount: years })
@@ -279,7 +290,7 @@ describe("自动因果链行为（自定义最小池，v0.9）", () => {
       },
     ]
     const engine = new GameEngine(
-      createInitialState({ seed: 42, innate: createTestInnateProfile() }),
+      createInitialState({ naturalLifespan: 80, seed: 42, innate: createTestInnateProfile() }),
       pools,
     )
     const { state, events } = engine.dispatch({ type: "time.advance", amount: 10 })
@@ -307,5 +318,159 @@ describe("自动因果链行为（自定义最小池，v0.9）", () => {
     expect(last).toBe(state.player.acquired.resources["气血"])
     expect(last).toBeGreaterThanOrEqual(0)
     expect(last).toBeLessThanOrEqual(100)
+  })
+})
+
+describe("真气资源（v0.11）", () => {
+  const qiPools: readonly LifeEventPoolDefinition[] = [
+    singleEventPool("吐纳", 10, {
+      id: "炼气吐纳",
+      weight: 1,
+      effects: [{ type: "resource.change", resource: "真气", amount: 30 }],
+    }),
+  ]
+
+  it("正确初始化：默认生产表初值 0，且两次开局资源对象互不共享引用", () => {
+    const a = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
+    const b = createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
+
+    expect(a.player.acquired.resources["真气"]).toBe(0)
+    a.player.acquired.resources["真气"] = 99
+    expect(b.player.acquired.resources["真气"]).toBe(0)
+  })
+
+  it("变化走 resource.changed 全链：注入 max=50 截断，事件流记录 requested ≠ applied", () => {
+    const resources: ResourcesConfig = {
+      气血: { initial: 100, min: 0, max: 100 },
+      灵石: { initial: 0, min: 0, max: null },
+      声望: { initial: 0, min: -100, max: 100 },
+      真气: { initial: 30, min: 0, max: 50 },
+    }
+    const engine = new GameEngine(
+      createInitialState({ naturalLifespan: 80, seed: 7, innate: createTestInnateProfile(), resources }),
+      qiPools,
+      undefined,
+      resources,
+    )
+
+    const { state, events } = engine.dispatch({ type: "time.advance", amount: 1 })
+
+    expect(state.player.acquired.resources["真气"]).toBe(50)
+    const change = events.find(
+      (event): event is Extract<DomainEvent, { type: "resource.changed" }> =>
+        event.type === "resource.changed" && event.resource === "真气",
+    )
+    expect(change).toMatchObject({
+      before: 30,
+      requestedDelta: 30,
+      appliedDelta: 20,
+      after: 50,
+    })
+  })
+
+  it("生产表下扣减到负 ⇒ 截断到 min=0（下限截断与 JSON 可序列化）", () => {
+    const engine = new GameEngine(
+      createInitialState({ naturalLifespan: 80, seed: 7, innate: createTestInnateProfile() }),
+      [
+        singleEventPool("耗损", 10, {
+          id: "真气耗损",
+          weight: 1,
+          effects: [{ type: "resource.change", resource: "真气", amount: -8 }],
+        }),
+      ],
+    )
+
+    const { state } = engine.dispatch({ type: "time.advance", amount: 1 })
+
+    expect(state.player.acquired.resources["真气"]).toBe(0)
+    // 存档通道：含真气的完整 GameState 可 JSON 往返
+    const restored = JSON.parse(JSON.stringify(state)) as typeof state
+    expect(restored.player.acquired.resources).toEqual({
+      气血: state.player.acquired.resources["气血"],
+      灵石: state.player.acquired.resources["灵石"],
+      声望: state.player.acquired.resources["声望"],
+      真气: 0,
+    })
+  })
+})
+
+describe("v0.12 基线迁移：寿元抽取消耗 RNG，事件流整体移动", () => {
+  /**
+   * 金标史：
+   * - v0.10 → v0.11：新增真气资源键零 RNG 消耗，基线逐字节不变。
+   * - v0.11 → v0.12（本次）：投胎链在 reincarnate 之后新增一次
+   *   rng.int(-5, 5) 寿元抽取（calculateInitialLifespan），同一 RNG 流的
+   *   后续人生事件序列整体移动；且寿元由固定 80 变为体质结算值
+   *   （约 62～98），死亡年龄随之漂移。属于 v0.12 规格内的预期变化，
+   *   故重新采集金标：
+   * - 单局 seed=314159：naturalLifespan=76（<80，寿终截断 80 年循环），
+   *   完整事件流 JSON 的 sha256；
+   * - full-life 200 局 seed=v011-baseline：境界分布 / 突破 / 修为 /
+   *   资源 / 事件计数 / 寿元统计。
+   */
+  it("单局事件流金标（sha256）与终局状态", () => {
+    const { finalState, events } = runLifeSimulation({
+      initialState: createNewGame({ seed: 314159 }),
+      years: 80,
+    })
+
+    const hash = createHash("sha256").update(JSON.stringify(events)).digest("hex")
+    expect(hash).toBe("241d64525d9429921a8765e630fec5e7f13f3cad3b6c7c6bbe5c129f6e4c276f")
+    // 寿元 76 < 80：角色在第 76 年寿终，终局封锁截断剩余循环
+    expect(finalState.player.life.naturalLifespan).toBe(76)
+    expect(finalState.player.life.lifespanLimit).toBe(76)
+    expect(finalState.player.life.death).toEqual({ cause: "寿尽", age: 76, atYear: 76 })
+    expect(finalState.player.cultivation).toMatchObject({ stage: "凡人", phase: null, exp: 1255 })
+    expect(finalState.player.acquired.resources["气血"]).toBe(70)
+    expect(finalState.player.acquired.resources["灵石"]).toBe(10)
+    expect(finalState.player.acquired.resources["声望"]).toBe(100)
+    // 真气作为新增键存在且为初值（全程无真气事件）
+    expect(finalState.player.acquired.resources["真气"]).toBe(0)
+  })
+
+  it("full-life 200 局聚合金标（境界 / 突破 / 修为 / 资源 / 事件 / 寿元）", () => {
+    const result = runFullLifeSimulation({ runs: 200, seed: "v011-baseline" }).result
+
+    expect(result.total).toBe(200)
+    expect(result.finalRealm).toEqual({
+      "炼气:后期": { count: 111, rate: 0.555 },
+      "炼气:大圆满": { count: 58, rate: 0.29 },
+      "炼气:中期": { count: 30, rate: 0.15 },
+      "炼气:初期": { count: 1, rate: 0.005 },
+    })
+    expect(result.stageBreakthroughs).toEqual({ count: 200, sum: 200, min: 1, max: 1, average: 1 })
+    expect(result.phaseBreakthroughs).toMatchObject({ count: 200, sum: 426, min: 0, max: 3, average: 2.13 })
+    expect(result.finalExp).toEqual({ count: 200, sum: 203850, min: 294, max: 1777, average: 1019.25 })
+    expect(result.resources["气血"]).toEqual({ count: 200, sum: 12784, min: 13, max: 75, average: 63.92 })
+    expect(result.resources["灵石"]).toEqual({ count: 200, sum: 2558, min: 0, max: 42, average: 12.79 })
+    expect(result.resources["声望"]).toEqual({ count: 200, sum: 14040, min: 10, max: 100, average: 70.2 })
+    // 新增键：真气统计行存在且全零（内容表尚无真气事件）
+    expect(result.resources["真气"]).toEqual({ count: 200, sum: 0, min: 0, max: 0, average: 0 })
+    // v0.12 新增统计：动态寿元（理论 62～98，均值接近 80）
+    expect(result.naturalLifespan).toEqual({ count: 200, sum: 15894, min: 65, max: 91, average: 79.47 })
+    expect(result.eventTotals).toEqual({
+      平淡的一天: 9917,
+      杂役磨砺: 4303,
+      萍水相逢: 1426,
+      云游老道: 200,
+      老道传法: 200,
+      潜心修炼: 10180,
+      坊市购药: 508,
+      偶有所悟: 759,
+      古迹奇遇: 1573,
+      静养生息: 966,
+      寿终正寝: 200,
+      同道指点: 790,
+    })
+    expect(result.outcomeTotals).toEqual({
+      "杂役磨砺:坚持磨炼": 2056,
+      "萍水相逢:擦肩而过": 783,
+      "潜心修炼:心神不宁": 4840,
+      "古迹奇遇:只得残篇": 738,
+      "古迹奇遇:获得传承": 835,
+      "杂役磨砺:勉强完成": 2247,
+      "萍水相逢:得到指点": 643,
+      "潜心修炼:心无旁骛": 5340,
+    })
   })
 })

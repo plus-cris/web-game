@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 import {
   ATTRIBUTE_KEYS,
   BRANCH_WEIGHT,
-  DAY_TIER_WEIGHT,
   EARTHLY_BRANCHES,
   ELEMENTS,
   SIXTY_JIAZI,
@@ -10,7 +9,6 @@ import {
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
 import { generateAttributes } from "./attributes.ts"
-import { getDayPillarTier } from "./bazi.ts"
 import { generateBazi } from "./baziGenerator.ts"
 import { getBranchElement, getStemElement } from "./elements.ts"
 import type { Bazi, CharacterAttributes, Element } from "./model.ts"
@@ -50,12 +48,13 @@ function monoElementBazi(element: Element): Bazi {
 }
 
 describe("投胎规则统计性质", () => {
-  it("六十甲子按当前权重枚举后，五种日干主灵根各占 20%", () => {
+  it("六十甲子按地支权重枚举后，五种日干主灵根各占 20%", () => {
+    // v0.12 起日柱抽取只有地支权重（档位权重体系已删除）
     const weights = emptyElementTotals()
     let totalWeight = 0
 
     for (const pillar of SIXTY_JIAZI) {
-      const weight = BRANCH_WEIGHT[pillar.branch] * DAY_TIER_WEIGHT[getDayPillarTier(pillar)]
+      const weight = BRANCH_WEIGHT[pillar.branch]
       weights[getStemElement(pillar.stem)] += weight
       totalWeight += weight
     }

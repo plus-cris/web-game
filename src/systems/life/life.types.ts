@@ -1,14 +1,27 @@
 /**
- * 生命子系统内容配置（v0.5）。
+ * 生命子系统内容配置（v0.12 重构）。
  *
- * lifespan 是「这一局角色的固定寿命」：age 达到 lifespan 的年份触发
- * 寿终事件链（终局池 → 寿终正寝 → character.died）。
- * 运行期值存在 GameState.player.life.lifespan 中——条件 / 事件 /
- * System 一律读状态，不回读内容表，保证测试可注入小型配置。
+ * 初始寿元不再是固定值，而是由先天体质参与结算：
  *
- * 后续扩展（境界寿命加成等）属于内容设计，不在引擎任务里虚构。
+ *   initialLifespan = baseLifespan
+ *     + rng.int(randomOffsetMin, randomOffsetMax)
+ *     + innate.attributes.constitution × constitutionFactor
+ *
+ * 生产数值见 data/life.ts（LIFE_CONFIG）。结算发生在投胎链
+ * （systems/genesis），结算完成的寿元写入
+ * GameState.player.life.naturalLifespan / lifespanLimit——运行期
+ * 条件 / 事件 / System 一律读状态，不回读本表。
+ *
+ * 未来境界延寿只修改 lifespanLimit（naturalLifespan 终身不变），
+ * 属于内容迭代，不在引擎任务里虚构。
  */
 export interface LifeConfig {
-  /** 固定寿命（年）。必须为正有限整数 */
-  lifespan: number
+  /** 寿元基数（年）。必须为正有限整数 */
+  baseLifespan: number
+  /** 随机偏移下界（年），含本值 */
+  randomOffsetMin: number
+  /** 随机偏移上界（年），含本值；须满足 min <= max */
+  randomOffsetMax: number
+  /** 先天体质 → 寿元换算系数（年/点）。有限整数（0 表示体质不影响寿元） */
+  constitutionFactor: number
 }

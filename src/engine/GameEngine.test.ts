@@ -10,16 +10,16 @@ import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPo
 
 function initialStateAtAge10(seed: number, flags: Record<string, boolean> = {}) {
   return {
-    ...createInitialState({ seed, innate: createTestInnateProfile() }),
+    ...createInitialState({ naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
     time: { year: 10 },
     player: {
       id: "player",
       age: 10,
       innate: createTestInnateProfile(),
-      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0 } },
+      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } },
       cultivation: { stage: "凡人", phase: null, exp: 0 },
       // 默认内容表 lifespan 80：普通用例不触发终局（终局用例单独注入小寿命）
-      life: { status: "alive" as const, lifespan: 80, death: null },
+      life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null },
     },
     flags,
   }

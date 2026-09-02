@@ -1,5 +1,5 @@
 import { ATTRIBUTE_KEYS, ELEMENTS } from "../data/reincarnation.ts"
-import type { CharacterAttributes } from "../engine/CharacterProfile.ts"
+import type { Affinity, CharacterAttributes } from "../engine/CharacterProfile.ts"
 import { runSimulation } from "./core/SimulationRunner.ts"
 import type { SimulationReport } from "./core/SimulationTypes.ts"
 import { characterGenesisAggregator } from "./scenarios/character-genesis/CharacterGenesisAggregator.ts"
@@ -38,6 +38,18 @@ const ATTRIBUTE_LABELS = {
   charisma: "魅力",
   luck: "幸运",
 } as const satisfies Record<keyof CharacterAttributes, string>
+
+/** 亲和度字段名保持英文 API（Affinity 键），文本展示用中文标签 */
+const AFFINITY_LABELS = {
+  wood: "木",
+  fire: "火",
+  earth: "土",
+  metal: "金",
+  water: "水",
+} as const satisfies Record<keyof Affinity, string>
+
+const AFFINITY_KEYS = ["wood", "fire", "earth", "metal", "water"] as const satisfies readonly
+  (keyof Affinity)[]
 
 export interface SimulationCliOptions {
   scenario: SimulationScenarioId
@@ -186,6 +198,32 @@ export function formatCharacterGenesisReport(
   lines.push(`same_element_sr  ${formatCountRate(report.result.talents.same_element_sr)}`)
   lines.push(`same_element_ssr  ${formatCountRate(report.result.talents.same_element_ssr)}`)
 
+  // v0.12：统一四柱公式的原始亲和度量纲（消费规则待功法内容迭代接入）
+  lines.push("", "五行亲和度")
+  for (const key of AFFINITY_KEYS) {
+    const summary = report.result.affinity[key]
+    lines.push(
+      `  ${AFFINITY_LABELS[key]}  avg ${summary.average.toFixed(2)}  min ${summary.min}  max ${summary.max}`,
+    )
+  }
+  lines.push(
+    `  总和  avg ${report.result.affinityTotal.average.toFixed(2)}  min ${report.result.affinityTotal.min}  max ${report.result.affinityTotal.max}（不变式 1650）`,
+  )
+
+  lines.push("", "初始寿元")
+  const lifespan = report.result.naturalLifespan
+  lines.push(
+    `  寿元  avg ${lifespan.average.toFixed(2)}  min ${lifespan.min}  max ${lifespan.max}（70 ± 5 + 体质）`,
+  )
+  const constitutionEntries = Object.entries(report.result.lifespanByConstitution).sort(
+    (a, b) => Number(a[0]) - Number(b[0]),
+  )
+  for (const [constitution, entry] of constitutionEntries) {
+    lines.push(
+      `  体质 ${constitution}  局数 ${entry.runs}  平均寿元 ${entry.averageLifespan.toFixed(2)}`,
+    )
+  }
+
   if (timing !== undefined) {
     lines.push("", `耗时: ${timing.durationMs.toFixed(2)} ms`)
     lines.push(`每秒局数: ${Math.round(timing.runsPerSecond)}`)
@@ -217,6 +255,7 @@ export function formatFullLifeReport(
     `种子: ${report.seed}`,
     "",
     "死亡",
+    `  天生寿元  avg ${result.naturalLifespan.average.toFixed(2)}  min ${result.naturalLifespan.min}  max ${result.naturalLifespan.max}`,
     `  年龄  avg ${result.deathAge.average.toFixed(2)}  min ${result.deathAge.min}  max ${result.deathAge.max}`,
   ]
 

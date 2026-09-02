@@ -29,15 +29,15 @@ class StubRng implements RandomSource {
 
 function stateAtAge(age: number) {
   return {
-    ...createInitialState({ seed: 1, innate: createTestInnateProfile() }),
+    ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
     time: { year: age },
     player: {
       id: "player",
       age,
       innate: createTestInnateProfile(),
-      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0 } },
+      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } },
       cultivation: { stage: "凡人", phase: null, exp: 0 },
-      life: { status: "alive" as const, lifespan: 80, death: null },
+      life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null },
     },
   }
 }
@@ -143,15 +143,15 @@ describe("isLifeEventEligible（maxOccurrences / cooldown）", () => {
     occurrences: Record<string, { count: number; lastTriggeredAt: number }>,
   ) {
     return {
-      ...createInitialState({ seed: 1, innate: createTestInnateProfile() }),
+      ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
       time: { year },
       player: {
         id: "player",
         age: 20,
         innate: createTestInnateProfile(),
-        acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0 } },
+        acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } },
         cultivation: { stage: "凡人", phase: null, exp: 0 },
-        life: { status: "alive" as const, lifespan: 80, death: null },
+        life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null },
       },
       eventHistory: { occurrences },
     }
@@ -242,15 +242,15 @@ describe("Scheduler 层 RNG 消耗契约（v0.6）", () => {
     occurrences: Record<string, { count: number; lastTriggeredAt: number }>,
   ) {
     return {
-      ...createInitialState({ seed: 1, innate: createTestInnateProfile() }),
+      ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
       time: { year },
       player: {
         id: "player",
         age: 20,
         innate: createTestInnateProfile(),
-        acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0 } },
+        acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } },
         cultivation: { stage: "凡人", phase: null, exp: 0 },
-        life: { status: "alive" as const, lifespan: 80, death: null },
+        life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null },
       },
       eventHistory: { occurrences },
     }

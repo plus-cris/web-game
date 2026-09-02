@@ -1,5 +1,5 @@
 import { SeededRandom } from "../../../engine/rng/SeededRandom.ts"
-import { reincarnate } from "../../../systems/reincarnation/reincarnation.ts"
+import { generateCharacterGenesis } from "../../../systems/genesis/generateCharacterGenesis.ts"
 import type { InnateTalent } from "../../../engine/CharacterProfile.ts"
 import type { SimulationScenario } from "../../core/SimulationTypes.ts"
 import type {
@@ -23,20 +23,27 @@ function projectTalent(rarity: InnateTalent["rarity"]): {
   }
 }
 
+/**
+ * v0.12：经 generateCharacterGenesis 生产链生成样本——
+ * 投胎 + 初始寿元共用同一 RNG 流（寿元抽取恰好一次 rng.int），
+ * 与 createNewGame 完全同源，统计口径即生产口径。
+ */
 export const characterGenesisScenario: SimulationScenario<
   CharacterGenesisConfig,
   CharacterGenesisSample
 > = {
   id: "character-genesis",
   run(context) {
-    const result = reincarnate(new SeededRandom(context.seed))
-    const { grade, talents } = projectTalent(result.innateTalent.rarity)
+    const result = generateCharacterGenesis(new SeededRandom(context.seed))
+    const { grade, talents } = projectTalent(result.innate.innateTalent.rarity)
     return {
-      mainRootElement: result.mainRootElement,
+      mainRootElement: result.innate.mainRootElement,
       grade,
-      attributes: result.attributes,
+      attributes: result.innate.attributes,
       talents,
-      sameElementCount: result.sameElementCount,
+      sameElementCount: result.innate.sameElementCount,
+      affinity: result.innate.affinity,
+      naturalLifespan: result.initialLifespan.total,
     }
   },
 }

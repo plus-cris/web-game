@@ -1,7 +1,6 @@
 import type {
   Affinity,
   CharacterAttributes,
-  DayPillarTier,
   EarthlyBranch,
   Element,
   HeavenlyStem,
@@ -97,14 +96,6 @@ export const CHARACTER_BASE_SCORE = {
   BRANCH: 200,
 } as const satisfies Record<"STEM" | "BRANCH", number>
 
-export const DAY_AFFINITY_SCORE = {
-  1: { main: 800, branch: 0 },
-  2: { main: 500, branch: 200 },
-  3: { main: 300, branch: 300 },
-  4: { main: 250, branch: 150 },
-  5: { main: 200, branch: 100 },
-} as const satisfies Record<DayPillarTier, { main: number; branch: number }>
-
 export const TALENT_SAME_ELEMENT_COUNT = {
   SR: 4,
   SSR: 5,
@@ -145,14 +136,6 @@ export const BRANCH_WEIGHT = {
   戌: 0.5,
   亥: 1,
 } as const satisfies Record<EarthlyBranch, number>
-
-export const DAY_TIER_WEIGHT = {
-  1: 1,
-  2: 1,
-  3: 1,
-  4: 1,
-  5: 1,
-} as const satisfies Record<DayPillarTier, number>
 
 export const FIVE_TIGER_START_STEM = {
   甲: "丙",

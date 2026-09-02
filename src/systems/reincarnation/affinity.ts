@@ -1,18 +1,28 @@
 import {
   AFFINITY_KEY_BY_ELEMENT,
   CHARACTER_BASE_SCORE,
-  DAY_AFFINITY_SCORE,
   ELEMENTS,
   PILLAR_WEIGHT,
 } from "../../data/reincarnation.ts"
-import { getDayPillarTier } from "./bazi.ts"
 import {
   getBranchElement,
   getElementRelationCoefficient,
   getStemElement,
 } from "./elements.ts"
-import type { Affinity, Bazi, Element, Pillar } from "./model.ts"
+import type { Affinity, Bazi, Element } from "./model.ts"
 
+/**
+ * 统一五行亲和度（v0.12）：四柱每个天干 / 地支用同一套公式
+ * 向全部五种目标五行累积，只有柱权重不同——日柱不再有特殊评分分支。
+ *
+ *   affinity[target] += baseScore × pillarWeight × relationCoefficient(source, target)
+ *
+ * 不变式（由测试锁定）：
+ * - PILLAR_WEIGHT 四柱权重总和为 1；
+ * - 任意合法八字的五项亲和度总和恒为 1650
+ *   = (STEM 400 + BRANCH 200) × 权重和 1 × 关系系数行和 2.75；
+ * - 生克方向只由 RELATION_COEFFICIENT 表达，本函数零 RNG、零 mutation。
+ */
 function createEmptyAffinity(): Affinity {
   return { wood: 0, fire: 0, earth: 0, metal: 0, water: 0 }
 }
@@ -42,29 +52,20 @@ export function calculateElementContribution(
   return contribution
 }
 
-export function calculateDayAffinity(dayPillar: Pillar): Affinity {
-  const affinity = createEmptyAffinity()
-  const tierScore = DAY_AFFINITY_SCORE[getDayPillarTier(dayPillar)]
-  const mainKey = AFFINITY_KEY_BY_ELEMENT[getStemElement(dayPillar.stem)]
-  const branchKey = AFFINITY_KEY_BY_ELEMENT[getBranchElement(dayPillar.branch)]
-
-  affinity[mainKey] += tierScore.main * PILLAR_WEIGHT.DAY
-  affinity[branchKey] += tierScore.branch * PILLAR_WEIGHT.DAY
-  return affinity
-}
-
 export function calculateAffinity(bazi: Bazi): Affinity {
-  let affinity = calculateDayAffinity(bazi.day)
-  const ordinaryCharacters = [
+  const characters = [
     [getStemElement(bazi.year.stem), CHARACTER_BASE_SCORE.STEM, PILLAR_WEIGHT.YEAR],
     [getBranchElement(bazi.year.branch), CHARACTER_BASE_SCORE.BRANCH, PILLAR_WEIGHT.YEAR],
     [getStemElement(bazi.month.stem), CHARACTER_BASE_SCORE.STEM, PILLAR_WEIGHT.MONTH],
     [getBranchElement(bazi.month.branch), CHARACTER_BASE_SCORE.BRANCH, PILLAR_WEIGHT.MONTH],
+    [getStemElement(bazi.day.stem), CHARACTER_BASE_SCORE.STEM, PILLAR_WEIGHT.DAY],
+    [getBranchElement(bazi.day.branch), CHARACTER_BASE_SCORE.BRANCH, PILLAR_WEIGHT.DAY],
     [getStemElement(bazi.hour.stem), CHARACTER_BASE_SCORE.STEM, PILLAR_WEIGHT.HOUR],
     [getBranchElement(bazi.hour.branch), CHARACTER_BASE_SCORE.BRANCH, PILLAR_WEIGHT.HOUR],
   ] as const
 
-  for (const [element, baseScore, pillarWeight] of ordinaryCharacters) {
+  let affinity = createEmptyAffinity()
+  for (const [element, baseScore, pillarWeight] of characters) {
     affinity = addAffinity(
       affinity,
       calculateElementContribution(element, baseScore, pillarWeight),
@@ -72,4 +73,3 @@ export function calculateAffinity(bazi: Bazi): Affinity {
   }
   return affinity
 }
-

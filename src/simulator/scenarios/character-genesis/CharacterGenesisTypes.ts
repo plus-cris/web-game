@@ -1,5 +1,6 @@
 import type { NumericSummary } from "../../stats/NumericSummary.ts"
 import type {
+  Affinity,
   CharacterAttributes,
   Element,
 } from "../../../engine/CharacterProfile.ts"
@@ -21,6 +22,20 @@ export interface CharacterGenesisSample {
   attributes: CharacterAttributes
   talents: readonly CharacterGenesisTalentId[]
   sameElementCount: number
+  /** v0.12：五项亲和度原始值（统一四柱公式结算） */
+  affinity: Affinity
+  /** v0.12：初始寿元（base ± 随机偏移 + 先天体质加成） */
+  naturalLifespan: number
+}
+
+/** 按先天体质分组的初始寿元统计（v0.12）；average 在 finalize 计算 */
+export interface LifespanByConstitutionEntry {
+  /** 该体质值的局数 */
+  runs: number
+  /** 该组寿元总和 */
+  totalLifespan: number
+  /** totalLifespan / runs */
+  averageLifespan: number
 }
 
 export interface CountRate {
@@ -40,4 +55,12 @@ export interface CharacterGenesisSimulationResult {
   attributes: Record<keyof CharacterAttributes, NumericSummary>
   /** rate 以 total 为分母。 */
   talents: Record<CharacterGenesisTalentId, CountRate>
+  /** v0.12：五项亲和度分布（功法速度 / 倍率上限 / 抗性等消费规则的设计依据） */
+  affinity: Record<keyof Affinity, NumericSummary>
+  /** v0.12：五项亲和度之和的分布——不变式锁（恒为 1650） */
+  affinityTotal: NumericSummary
+  /** v0.12：初始寿元分布 */
+  naturalLifespan: NumericSummary
+  /** v0.12：先天体质（十进制字符串键）→ 平均初始寿元 */
+  lifespanByConstitution: Record<string, LifespanByConstitutionEntry>
 }

@@ -1,9 +1,15 @@
 import { createNewGame } from "../../../systems/genesis/createNewGame.ts"
 import { GameEngine } from "../../../engine/GameEngine.ts"
-import { LIFE_CONFIG } from "../../../data/life.ts"
 import type { DomainEvent } from "../../../engine/DomainEvent.ts"
 import type { SimulationScenario } from "../../core/SimulationTypes.ts"
 import type { FullLifeConfig, FullLifeSample } from "./FullLifeTypes.ts"
+
+/**
+ * 循环安全上限默认值：动态寿元下循环只认 player.life.status，
+ * 不再以配置寿元作边界。200 年远超当前理论寿元上限（约 98），
+ * 为未来境界延寿留余量；达到上限仍未死亡即显式失败。
+ */
+const DEFAULT_MAX_YEARS = 200
 
 /**
  * 单局沿途计数：事件触发与两类突破。
@@ -38,9 +44,14 @@ function realmKey(stage: string, phase: string | null): string {
 /**
  * full-life：投胎 → 人生事件循环 → 死亡 的完整单局。
  *
- * 随机流设计：经 createNewGame 工厂投胎与人生共用同一条 RNG 流——
- * 投胎消耗掉的状态就是人生的 seed 起点（一个灵魂一条命运流）。
- * 先天资料落在 GameState.player.innate，本场景不再持有旁路数据。
+ * 随机流设计：经 createNewGame 工厂投胎（含 v0.12 初始寿元抽取）
+ * 与人生共用同一条 RNG 流——投胎与寿元消耗掉的状态就是人生的
+ * seed 起点（一个灵魂一条命运流）。先天资料落在
+ * GameState.player.innate，本场景不再持有旁路数据。
+ *
+ * 循环边界（v0.12）：按 GameState.player.life.status 持续运行至死亡，
+ * 不依赖任何配置寿元；maxYears 只是防呆上限，触顶即抛错，
+ * 禁止用配置寿元伪造 deathAge / deathCause。
  *
  * 行为策略（模拟器层的最小玩家 AI）：
  * - 每年 time.advance(1)，寿终年引擎自动终止剩余循环；
@@ -53,8 +64,9 @@ function realmKey(stage: string, phase: string | null): string {
 export const fullLifeScenario: SimulationScenario<FullLifeConfig, FullLifeSample> = {
   id: "full-life",
   run(context, config) {
-    const life = config.life ?? LIFE_CONFIG
-    const engine = new GameEngine(createNewGame({ seed: context.seed, life }))
+    const maxYears = config.maxYears ?? DEFAULT_MAX_YEARS
+    const engine = new GameEngine(createNewGame({ seed: context.seed, life: config.life }))
+    const initialLife = engine.currentState.player.life
     const innate = engine.currentState.player.innate
     const tally: LifeTally = {
       eventCounts: {},
@@ -64,7 +76,7 @@ export const fullLifeScenario: SimulationScenario<FullLifeConfig, FullLifeSample
     }
 
     let finalState = engine.currentState
-    for (let year = 0; year < life.lifespan; year++) {
+    for (let year = 0; year < maxYears; year++) {
       const advance = engine.dispatch({ type: "time.advance", amount: 1 })
       tallyEvents(advance.events, tally)
       finalState = advance.state
@@ -82,12 +94,19 @@ export const fullLifeScenario: SimulationScenario<FullLifeConfig, FullLifeSample
 
     const cultivation = finalState.player.cultivation
     const death = finalState.player.life.death
+    if (death === null) {
+      // 循环触顶仍未死亡：不伪造终局数据，让缺陷显式暴露
+      throw new Error(
+        `full-life 在 maxYears=${maxYears} 年内未观察到死亡（status=${finalState.player.life.status}），拒绝伪造死亡样本`,
+      )
+    }
     return {
       // 主灵根从 GameState.player.innate 读取（v0.6：先天资料入局）
       mainRootElement: innate.mainRootElement,
-      // 固定寿命下循环必以死亡收场；兜底仅服务类型完备
-      deathAge: death?.age ?? life.lifespan,
-      deathCause: death?.cause ?? "寿尽",
+      // 投胎定数寿元（v0.12）：开局即定，终身不变
+      naturalLifespan: initialLife.naturalLifespan,
+      deathAge: death.age,
+      deathCause: death.cause,
       finalRealm: realmKey(cultivation.stage, cultivation.phase),
       finalStage: cultivation.stage,
       finalPhase: cultivation.phase,

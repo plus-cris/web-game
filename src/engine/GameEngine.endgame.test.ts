@@ -20,8 +20,8 @@ import { createTestInnateProfile } from "../testing/characterFixtures.ts"
  * （triggerChance 的 chance roll + 单候选事件抽取的 next roll）。
  */
 
-function stateAtAge(seed: number, age: number, lifespan: number): GameState {
-  const base = createInitialState({ seed, innate: createTestInnateProfile(), life: { lifespan } })
+function stateAtAge(seed: number, age: number, naturalLifespan: number): GameState {
+  const base = createInitialState({ seed, innate: createTestInnateProfile(), naturalLifespan })
   return {
     ...base,
     time: { year: age },
@@ -65,12 +65,32 @@ describe("GameEngine 寿终事件链", () => {
     expect(state.rng.state).toBe(before.rng.state)
   })
 
-  it("age 从 lifespan-1 推进一年触发死亡（默认内容表）", () => {
+  it("age 从 lifespan-1 推进一年触发死亡（注入寿元 3）", () => {
     const engine = new GameEngine(stateAtAge(1, 2, 3))
     const { state } = engine.dispatch({ type: "time.advance", amount: 1 })
 
     expect(state.player.life.status).toBe("dead")
     expect(state.player.life.death).toEqual({ cause: "寿尽", age: 3, atYear: 3 })
+  })
+
+  it("v0.12：寿终判定读 lifespanLimit 而非 naturalLifespan（延寿预留语义）", () => {
+    // 天生寿元 3，但 lifespanLimit 已被推到 5（模拟未来境界延寿）：
+    // 3 岁不终局，5 岁才终局——证明 age >= lifespanLimit 是唯一判定基准
+    const base = stateAtAge(1, 0, 3)
+    const extended: GameState = {
+      ...base,
+      player: { ...base.player, life: { ...base.player.life, lifespanLimit: 5 } },
+    }
+    const engine = new GameEngine(extended)
+
+    const alive = engine.dispatch({ type: "time.advance", amount: 3 })
+    expect(alive.state.player.life.status).toBe("alive")
+    expect(alive.state.player.age).toBe(3)
+
+    const dead = engine.dispatch({ type: "time.advance", amount: 2 })
+    expect(dead.state.player.life.status).toBe("dead")
+    expect(dead.state.player.life.death).toEqual({ cause: "寿尽", age: 5, atYear: 5 })
+    expect(dead.state.player.life.naturalLifespan).toBe(3)
   })
 
   it("死亡年事件顺序严格：time.advanced → life_event.triggered(寿终正寝) → character.died", () => {

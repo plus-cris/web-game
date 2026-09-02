@@ -35,16 +35,16 @@ class StubRng implements RandomSource {
 
 function stateAt(age: number, exp = 0): GameState {
   return {
-    ...createInitialState({ seed: 1, innate: createTestInnateProfile() }),
+    ...createInitialState({ naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
     time: { year: age },
     player: {
       id: "player",
       age,
       innate: createTestInnateProfile(),
-      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0 } },
+      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } },
       cultivation: { stage: "凡人", phase: null, exp },
       // 80 岁：普通 tick 用例不触发终局（终局用例单独构造小寿命）
-      life: { status: "alive", lifespan: 80, death: null },
+      life: { status: "alive", naturalLifespan: 80, lifespanLimit: 80, death: null },
     },
   }
 }
@@ -407,7 +407,7 @@ describe("resolveTick 终局中断（v0.5 character.died）", () => {
   }
 
   function stateAtLife(age: number, lifespan: number): GameState {
-    const base = createInitialState({ seed: 1, innate: createTestInnateProfile(), life: { lifespan } })
+    const base = createInitialState({ seed: 1, innate: createTestInnateProfile(), naturalLifespan: lifespan })
     return {
       ...base,
       time: { year: age },

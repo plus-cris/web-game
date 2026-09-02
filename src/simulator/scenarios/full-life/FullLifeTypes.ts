@@ -7,10 +7,14 @@ import type { CountRate } from "../character-genesis/CharacterGenesisTypes.ts"
 
 /**
  * full-life 场景配置：投胎 → 人生事件循环 → 死亡 的完整单局。
- * life 提供时覆盖默认生命内容表（测试注入小寿命加速闭环）。
+ * life 提供时覆盖默认生命内容表（测试注入小寿元参数加速闭环）；
+ * maxYears 是循环安全上限（默认 200）：寿元由投胎动态决定，
+ * 循环只以 player.life.status === "dead" 收场，达到上限仍未死亡
+ * 视为配置 / 引擎缺陷，明确失败而非伪造死亡。
  */
 export interface FullLifeConfig {
   life?: LifeConfig
+  maxYears?: number
 }
 
 /**
@@ -20,18 +24,21 @@ export interface FullLifeConfig {
 export const FULL_LIFE_DEATH_CAUSES = ["寿尽"] as const satisfies readonly DeathCause[]
 
 /**
- * 后天资源全集（v0.9）：终值统计的迭代源。
+ * 后天资源全集（v0.9；v0.11 增真气）：终值统计的迭代源。
  * 资源种类扩充时与 engine/resources 的 RESOURCE_IDS 同步登记。
  */
 export const FULL_LIFE_RESOURCE_IDS = [
   "气血",
   "灵石",
   "声望",
+  "真气",
 ] as const satisfies readonly ResourceId[]
 
 /** 单局样本：投胎底色 + 终局事实 + 途中成就 */
 export interface FullLifeSample {
   mainRootElement: Element
+  /** v0.12：投胎定数的天生寿元（naturalLifespan，未经任何延寿） */
+  naturalLifespan: number
   deathAge: number
   deathCause: DeathCause
   /** 最终境界键："stage"（无 phase）或 "stage:phase" */
@@ -65,6 +72,8 @@ export interface IntelligenceInsightEntry {
 
 export interface FullLifeSimulationResult {
   total: number
+  /** v0.12：投胎定数寿元分布（与 deathAge 对照可观察延寿类内容的未来效果） */
+  naturalLifespan: NumericSummary
   deathAge: NumericSummary
   /** rate 以 total 为分母 */
   deathCause: Record<DeathCause, CountRate>

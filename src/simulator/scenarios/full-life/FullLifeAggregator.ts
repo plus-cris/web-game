@@ -48,6 +48,7 @@ function createInsightEntry(): IntelligenceInsightEntry {
 function createResult(): FullLifeSimulationResult {
   return {
     total: 0,
+    naturalLifespan: createNumericSummary(),
     deathAge: createNumericSummary(),
     deathCause: {
       寿尽: createCountRate(),
@@ -77,6 +78,7 @@ export const fullLifeAggregator = {
   create: createResult,
   add(state, sample: FullLifeSample, _context) {
     state.total++
+    addNumericValue(state.naturalLifespan, sample.naturalLifespan)
     addNumericValue(state.deathAge, sample.deathAge)
     state.deathCause[sample.deathCause].count++
     bumpRealm(state.finalRealm, sample.finalRealm)

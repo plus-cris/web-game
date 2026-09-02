@@ -35,6 +35,15 @@ describe("settleResourceChange（生产表口径）", () => {
     ).toEqual({ before: 85, requestedDelta: 40, appliedDelta: 15, after: 100 })
   })
 
+  it("真气（v0.11）：无上限（max=null）只受 min=0 约束，与灵石同口径", () => {
+    expect(
+      settleResourceChange({ current: 42, config: RESOURCE_CONFIG, resource: "真气", requestedDelta: 58 }),
+    ).toEqual({ before: 42, requestedDelta: 58, appliedDelta: 58, after: 100 })
+    expect(
+      settleResourceChange({ current: 3, config: RESOURCE_CONFIG, resource: "真气", requestedDelta: -8 }),
+    ).toEqual({ before: 3, requestedDelta: -8, appliedDelta: -3, after: 0 })
+  })
+
   it("界内变化：requestedDelta === appliedDelta", () => {
     expect(
       settleResourceChange({ current: 60, config: RESOURCE_CONFIG, resource: "气血", requestedDelta: -15 }),
@@ -52,6 +61,7 @@ describe("settleResourceChange（生产表口径）", () => {
       气血: { initial: 10, min: 0, max: 20 },
       灵石: { initial: 0, min: 0, max: null },
       声望: { initial: 0, min: -5, max: 5 },
+      真气: { initial: 0, min: 0, max: null },
     }
     expect(
       settleResourceChange({ current: 18, config, resource: "气血", requestedDelta: 10 }),

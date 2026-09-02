@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { SeededRandom } from "../../../engine/rng/SeededRandom.ts"
-import { reincarnate } from "../../../systems/reincarnation/reincarnation.ts"
+import { generateCharacterGenesis } from "../../../systems/genesis/generateCharacterGenesis.ts"
 import { characterGenesisScenario } from "./CharacterGenesisScenario.ts"
 import type { CharacterGenesisGrade, CharacterGenesisTalentId } from "./CharacterGenesisTypes.ts"
 
@@ -15,18 +15,31 @@ const CASES = [
 }[]
 
 describe("characterGenesisScenario", () => {
-  it.each(CASES)("seed=$seed 通过真实 reincarnate 投影 $grade 样本", ({ seed, grade, talents }) => {
+  it.each(CASES)("seed=$seed 通过生产生成链投影 $grade 样本", ({ seed, grade, talents }) => {
     const context = { runIndex: 7, seed }
-    const productionResult = reincarnate(new SeededRandom(seed))
+    const productionResult = generateCharacterGenesis(new SeededRandom(seed))
     const sample = characterGenesisScenario.run(context, {})
 
     expect(sample).toEqual({
-      mainRootElement: productionResult.mainRootElement,
+      mainRootElement: productionResult.innate.mainRootElement,
       grade,
-      attributes: productionResult.attributes,
+      attributes: productionResult.innate.attributes,
       talents,
-      sameElementCount: productionResult.sameElementCount,
+      sameElementCount: productionResult.innate.sameElementCount,
+      affinity: productionResult.innate.affinity,
+      naturalLifespan: productionResult.initialLifespan.total,
     })
+  })
+
+  it("v0.12：affinity 与 naturalLifespan 直接来自生产链结算结果", () => {
+    const context = { runIndex: 0, seed: 42 }
+    const sample = characterGenesisScenario.run(context, {})
+    const productionResult = generateCharacterGenesis(new SeededRandom(42))
+
+    expect(sample.affinity).toEqual(productionResult.innate.affinity)
+    expect(sample.naturalLifespan).toBe(productionResult.initialLifespan.total)
+    // 样本可 JSON 序列化（纯数据）
+    expect(JSON.parse(JSON.stringify(sample))).toEqual(sample)
   })
 
   it("相同 context seed 产生完全相同且相互独立的 Sample", () => {
@@ -37,5 +50,6 @@ describe("characterGenesisScenario", () => {
     expect(first).toEqual(second)
     expect(first).not.toBe(second)
     expect(first.attributes).not.toBe(second.attributes)
+    expect(first.affinity).not.toBe(second.affinity)
   })
 })

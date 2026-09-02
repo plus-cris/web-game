@@ -27,9 +27,9 @@ const createDefaultInnate = (): CharacterInnateProfile => ({
     day: { stem: "戊", branch: "辰" },
     hour: { stem: "庚", branch: "午" },
   },
-  dayTier: 3,
   mainRootElement: "土",
-  affinity: { wood: 1.5, fire: 1.25, earth: 2.5, metal: 0.75, water: 1 },
+  // v0.12 统一量纲：calculateAffinity(本八字) 的精确结果（总和恒 1650）
+  affinity: { wood: 215, fire: 370, earth: 707.5, metal: 370, water: -12.5 },
   sameElementCount: 2,
   innateTalent: { rarity: "NONE" },
   attributes: { ...DEFAULT_ATTRIBUTES },

@@ -20,8 +20,6 @@ export interface Pillar {
   branch: EarthlyBranch
 }
 
-export type DayPillarTier = 1 | 2 | 3 | 4 | 5
-
 export interface Bazi {
   year: Pillar
   month: Pillar
@@ -58,7 +56,6 @@ export type CharacterAttributeKey = keyof CharacterAttributes
  */
 export interface CharacterInnateProfile {
   bazi: Bazi
-  dayTier: DayPillarTier
   mainRootElement: Element
   affinity: Affinity
   sameElementCount: number

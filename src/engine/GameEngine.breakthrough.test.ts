@@ -58,14 +58,14 @@ function stateAtCultivation(
   exp: number,
 ): GameState {
   return {
-    ...createInitialState({ seed, innate: createTestInnateProfile() }),
+    ...createInitialState({ naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
     player: {
       id: "player",
       age: 20,
       innate: createTestInnateProfile(),
-      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0 } },
+      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } },
       cultivation: { stage, phase, exp },
-      life: { status: "alive", lifespan: 80, death: null },
+      life: { status: "alive", naturalLifespan: 80, lifespanLimit: 80, death: null },
     },
   }
 }
