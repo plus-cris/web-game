@@ -9,9 +9,9 @@
 
 开始前：
 1. 完整阅读并遵守 AGENTS.md。
-2. 阅读 docs/development/workflow.md、docs/development/current-task.md 和本次版本规格。
+2. 阅读 docs/development/workflow.md、docs/DEVELOPMENT_STATUS.md 和本次版本规格。
 3. 以实际 Git 状态为准核对基线；长期记忆和旧聊天只作历史背景。
-4. 先把任务拆成 3–5 个可独立全绿切片，并写入 current-task.md。
+4. 先把任务拆成 3–5 个可独立全绿切片，并写入 docs/DEVELOPMENT_STATUS.md 的 In Progress 区块。
 5. 每个切片通过 npm run verify 后立即独立提交，再进入下一片。
 
 本次规格：
@@ -21,7 +21,7 @@
 ## 恢复任务提示词
 
 ```text
-继续当前任务。先阅读 AGENTS.md 与 docs/development/current-task.md，检查 Git 状态和最近提交，按状态文档中的“当前下一步”继续。不要依赖聊天摘要猜测进度；若状态文档与代码冲突，以 Git、测试和实际 diff 为准并先修正文档。
+继续当前任务。先阅读 AGENTS.md 与 docs/DEVELOPMENT_STATUS.md，检查 Git 状态和最近提交，按状态文档 In Progress 中的“当前下一步”继续。不要依赖聊天摘要猜测进度；若状态文档与代码冲突，以 Git、测试和实际 diff 为准并先修正文档。
 ```
 
 ## 信息职责
@@ -30,7 +30,7 @@
 | --- | --- | --- |
 | 永久架构、技术栈、Git 规则 | `AGENTS.md` | 每版重复提示 |
 | 本版目标与验收标准 | 当前版本规格 | 长期记忆充当规范 |
-| 当前进度、失败项、下一步 | `current-task.md` | 只存在聊天回复 |
+| 当前进度、失败项、下一步 | `docs/DEVELOPMENT_STATUS.md`（In Progress） | 只存在聊天回复 |
 | 执行、提交、交接流程 | `workflow.md` | 每个任务临时重写 |
 | 历史原因与经验 | 长期记忆/交付报告 | 覆盖当前仓库规则 |
 
@@ -39,5 +39,5 @@
 - 包管理器：npm。
 - 开发分支：main。
 - 提交门禁：`npm run verify`。
-- 任务状态：`docs/development/current-task.md`。
+- 任务状态：`docs/DEVELOPMENT_STATUS.md`（In Progress + Latest Development）。
 - 交付报告：`docs/development/delivery-report-template.md`。

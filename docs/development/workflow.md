@@ -2,10 +2,12 @@
 
 本流程用于控制跨层版本的变更规模、交接成本与验收可信度。永久架构约束仍以仓库根目录 `AGENTS.md` 为准。
 
+任务实时状态统一记录于 `docs/DEVELOPMENT_STATUS.md`：In Progress 区块承载当前任务的切片状态（结构见 `version-task-template.md`），任务收尾后摘要折叠进 Latest Development。
+
 ## 1. 开始版本前
 
 1. 确认上一版本已经通过 `npm run verify` 并独立提交。
-2. 新建或重置 `docs/development/current-task.md`，记录 HEAD、工作区状态、目标、非目标和已知风险。
+2. 在 `docs/DEVELOPMENT_STATUS.md` 新建（或重置）本任务的 In Progress 区块，按 `docs/development/version-task-template.md` 结构记录 HEAD、工作区状态、目标、非目标和已知风险。
 3. 把版本拆成 3–5 个可独立验证的切片；没有拆分完成前不开始批量改代码。
 4. 规格存在互相矛盾且会改变行为时，登记为阻塞决策并询问用户，不静默裁决。
 
@@ -29,7 +31,7 @@
 
 ## 3. 每个切片的固定循环
 
-1. 在 `current-task.md` 将本片标记为“进行中”，写明下一步。
+1. 在 `docs/DEVELOPMENT_STATUS.md` 的 In Progress 切片清单中将本片标记为“进行中”，写明下一步。
 2. 只实现本片，不顺手加入下一版本能力。
 3. 先运行相关定向测试，再运行 `npm run verify`。
 4. 将实际命令、测试数量和重要观察写回状态文档。
@@ -43,7 +45,7 @@
 
 恢复工作时按以下顺序重建事实：
 
-1. 阅读 `AGENTS.md` 与 `docs/development/current-task.md`。
+1. 阅读 `AGENTS.md` 与 `docs/DEVELOPMENT_STATUS.md`。
 2. 检查 `git status --short --branch`、最近提交与实际 diff。
 3. 运行状态文档登记的最小复现命令。
 4. 只有代码、测试和命令输出可以证明“已完成”；聊天中的进度描述不能单独作为完成证据。
@@ -64,5 +66,5 @@
 1. `npm run verify` 全绿。
 2. 按版本规格运行正式模拟验收命令。
 3. 按 `docs/development/delivery-report-template.md` 出具报告，只引用可复现的命令结果，并区分实测事实、推断和未验证假设。
-4. 状态文档所有目标有明确终态：完成、取消或留待后续。
+4. 状态文档所有目标有明确终态：完成、取消或留待后续；将任务摘要折叠进 `docs/DEVELOPMENT_STATUS.md` 的 Latest Development，并清空 In Progress。
 5. 工作区仅允许保留已登记且明确不提交的文件。

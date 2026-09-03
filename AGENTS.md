@@ -1,105 +1,439 @@
-# AGENTS.md — 修仙模拟器
+# Agent.md
 
-> 本文件是 AI 编码代理在本仓库工作的强制约定。动手写代码前先读完；与本文冲突的做法一律视为错误。
+> 本文件定义本项目中 AI Coding Agent 必须遵守的开发规则。
+> 目标：保持模块边界稳定、代码可测试、任务状态可追踪。
+>
+> 详细架构规范见 `docs/ARCHITECTURE.md`。
+> 详细测试规范见 `docs/TESTING.md`。
+> 当前项目状态见 `docs/DEVELOPMENT_STATUS.md`。
 
-## 1. 项目定位
+---
 
-- 纯前端、单机、文字 Roguelike，修仙题材。
-- 类似《人生重开模拟器》的事件驱动型
-- **不设计玩家抉择事件**：人生事件只由引擎依据 seed、当前状态与数据表自动调度并结算；不得加入事件选项、待决选择状态或要求玩家选择剧情分支的命令。UI 只展示事件及其自动结算结果。
-- 零后端、零网络请求：禁止 fetch / XMLHttpRequest / WebSocket；数据本地存储（localStorage + JSON 导入导出）。
-- 桌面浏览器优先，键鼠操作，单局死亡重开（Roguelike 局内进程，死亡即清档重开）。
+## 1. Mandatory Rules
 
-## 2. 技术栈（已定，勿擅自更换）
+以下规则为强制规则。
 
-| 用途 | 选型 |
-| --- | --- |
-| 构建 | Vite |
-| 语言 | TypeScript（strict） |
-| UI | React |
-| 测试 | Vitest |
-| 包管理 | npm |
+### 1.1 开发状态
 
-- 不得引入上述范围之外的重型依赖；状态库、UI 组件库等选型必须先登记并由用户确认。
+- 修改任何项目代码前，必须先阅读 `DEVELOPMENT_STATUS.md`。
+- 每次实际修改项目代码后，都必须实时更新 `DEVELOPMENT_STATUS.md`。
+- 无论任务大小，包括 Bug Fix、字段修改、公式调整、测试新增，都必须记录。
+- 未完成的任务不得标记为 `Completed`，必须使用 `Partial` 或 `Blocked`。
 
-## 3. 架构铁律
+### 1.2 模块边界
 
-违反任一条即打回重写，不接受"临时方案"。
+- 每个持久游戏 State 必须有唯一 Owner Domain。
+- 只有 State Owner 可以直接修改自己的 State。
+- 跨 Domain 只能通过 Public API、Command、Event、Query 或明确的 Domain Contract 协作。
+- 禁止跨 Domain deep import 内部实现。
+- 禁止其他模块直接修改不属于自己的 State。
+- Domain 不得依赖 UI / Presentation。
+- 禁止新增循环依赖。
 
-### a) 引擎与表现彻底隔离
+### 1.3 Contract First
 
-- `src/engine`、`src/systems`、`src/data` 严禁 `import react`（含 `react-dom` 及任何 React 生态包），严禁触碰 `DOM` / `window` / `document`。
-- React 只存在于 `src/ui`。
-- 引擎通过纯数据与 UI 通信：引擎产出 `state`（当前局面）+ `events`（发生了什么），UI 只消费和渲染；UI 不得反向改写引擎内部状态，只能派发输入。
+- 新增跨模块功能前，先检查现有 Contract。
+- 如果现有 Contract 不足，先修改 Contract，再修改 Implementation。
+- Public Contract 的变更必须同步检查所有 Consumer。
+- 修改 Command、Event、Snapshot、Save Schema、DSL 或 Public API 时，必须检查 Breaking Change。
 
-### b) 确定性优先
+### 1.4 Deterministic Core
 
-- 引擎层禁止 `Math.random()` / `Date.now()` / `performance.now()` 及任何非种子随机源。
-- 一切随机走注入的 seeded RNG；RNG 状态属于游戏状态的一部分，必须随存档一起序列化与恢复。
-- 不变式：**同一 seed + 同一输入序列 ⇒ 完全相同局面**。任何破坏该性质的改动都必须附测试证明。
+Domain / Game Engine 中：
 
-### c) 数据驱动
+- 禁止直接使用 `Math.random()`。
+- 随机逻辑必须通过可注入 RNG。
+- 禁止直接使用 `Date.now()` 表达游戏时间。
+- 游戏时间必须通过 Game Clock、World Time 或 Tick。
+- 相同 Initial State + Seed + Command Sequence 应尽可能得到相同结果。
 
-- 境界、物品、功法、事件等静态内容一律放 `src/data` 数据表，数据表需显式类型（`satisfies` 具体表类型）。
-- 逻辑代码不写死数值：不得在 systems 里内联境界阈值、掉率、伤害系数等魔法数字，必须引用数据表。
+### 1.5 Game Rule 单一来源
 
-### d) 存档健壮性
+- 同一个游戏规则不得在 UI、Engine、Simulator 中重复实现。
+- Simulator 必须复用 Production Game Engine / Domain Logic。
+- UI 不得复制 Domain Rule。
+- 可推导状态优先使用 Query / Derived Value，不重复持久化。
 
-- 存档必须带版本号；任何存档结构变更都必须写对应的迁移函数（旧版本 → 当前版本链式迁移），禁止直接改结构了事。
-- 序列化只存状态（纯数据），不存函数、类实例、闭包；恢复时按数据重建对象。
+### 1.6 TypeScript
 
-## 4. 目录结构
+- 禁止使用 `any` 逃避类型问题，优先使用明确类型或 `unknown` + validation。
+- 禁止无理由使用 `as any`。
+- Discriminated Union 应优先使用 exhaustive checking。
+- 跨模块只允许依赖 Public Export。
 
+### 1.7 Tests
+
+- 新功能必须有与风险等级匹配的测试。
+- Bug Fix 应尽可能增加 Regression Test。
+- 不得通过删除 assertion、skip test 或降低测试要求来掩盖 Regression。
+- 未实际执行的测试不得声明为通过。
+
+---
+
+## 2. Development Workflow
+
+每个开发任务按以下流程执行：
+
+1. 阅读 `DEVELOPMENT_STATUS.md`。
+2. 阅读当前任务相关模块、Contract 和已有测试。
+3. 确认任务所属 Domain。
+4. 确认被修改 State 的 Owner。
+5. 判断是否涉及：
+   - Public Contract
+   - Command / Event
+   - RNG
+   - Game Time
+   - Save Schema
+   - DSL / Content Schema
+   - Breaking Change
+6. 设计最小范围修改。
+7. 实现 Contract 与 Implementation。
+8. 添加或更新测试。
+9. 执行相关验证。
+10. 更新 `DEVELOPMENT_STATUS.md`。
+11. 汇报 Implemented / Tests / Validation / Remaining Issues。
+
+不要先写完整实现，再考虑模块如何对接。
+
+---
+
+## 3. Architecture Loading Rules
+
+普通局部修改不要求完整阅读所有架构文档。
+
+以下情况必须先阅读 `docs/ARCHITECTURE.md`：
+
+- 新增 Domain
+- 修改 GameState Ownership
+- 修改 Engine 主流程
+- 新增或修改 Command / Event 模型
+- 修改 Public API
+- 修改 RNG / Clock
+- 修改 Simulator 架构
+- 修改 Content / Logic 分层
+- 出现循环依赖或跨模块耦合问题
+- 大范围 Refactor
+
+如果任务只是局部实现，应只读取与当前任务相关的章节，避免无意义扩大上下文。
+
+---
+
+## 4. Testing Loading Rules
+
+以下情况必须先阅读 `docs/TESTING.md`：
+
+- 新增复杂 Domain
+- 概率 / 随机逻辑
+- 长周期成长系统
+- Event Selection
+- Battle
+- Reincarnation
+- Save / Load
+- Bug Regression
+- Simulator
+- Integration Test
+- E2E
+
+---
+
+## 5. Module Boundary Rules
+
+### MUST
+
+- State 必须有唯一 Owner。
+- Domain 必须通过 Contract 对外暴露能力。
+- 外部模块只能使用 Public API。
+
+### DO
+
+```ts
+import {
+  CharacterSnapshot,
+  CharacterCommand,
+} from "@/domains/character";
 ```
-src/
-  engine/    # 游戏循环 / 状态机 / 种子 RNG / 事件定义
-  systems/   # 地图生成 / 战斗 / 修炼突破 / 事件调度
-  data/      # 静态数据表
-  ui/        # React 组件与桥接（唯一允许 React 的地方）
-  saves/     # 序列化 / 版本迁移
-  main.tsx   # 入口
+
+### DO NOT
+
+```ts
+import {
+  CharacterInternalManager,
+} from "@/domains/character/internal/CharacterInternalManager";
 ```
 
-- 测试与源码同置：`foo.ts` ↔ `foo.test.ts`，不建独立 `tests/` 目录。
+禁止：
 
-## 5. 开发规范
+```ts
+gameState.character.cultivation += 100;
+```
 
-- **禁止 `any`**：拿不准就用 `unknown` + 类型收窄；`as X` 只允许在收窄逻辑处且需注释说明依据。
-- 命名约定：类型 `PascalCase`；变量/函数 `camelCase`；常量表 `SCREAMING_SNAKE`；组件文件名 = 组件名（`BattlePanel.tsx` 导出 `BattlePanel`）。
-- 引擎函数尽量纯，签名风格：`(state, input, rng) => { state, events }`——不改入参、返回新状态与事件列表。
-- 注释只解释「为什么」，不复述代码；禁止提交 `console.log` 残留，调试输出统一走可关闭的 logger。
-- UI 组件薄：逻辑一律下沉到引擎/系统层，组件只做渲染与输入转发。
+如果当前代码不属于 Character State Owner。
 
-## 6. 测试规范
+---
 
-引擎/系统层核心路径必须有测试，最低覆盖：
+## 6. Command / Event
 
-- RNG：同 seed 一致性（同 seed 同调用序列 ⇒ 同输出；不同 seed ⇒ 不同序列）。
-- 地图生成：连通性（任意可达性断言）。
-- 战斗结算：边界（零血、溢出伤害、同速先后手等）。
-- 突破概率：统计容差断言（大样本频率落在概率 ± 容差区间）。
+Command 表示“请求执行”。
 
-**提交门槛：`npm run verify` 全绿。**
+例如：
 
-## 7. Git 约定
+```ts
+{
+  type: "cultivation.breakthrough"
+}
+```
 
-- `main` 为主干；目前处于快速迭代状态，所有改动直接在`main`主干上进行。
-- Conventional Commits：`feat` / `fix` / `docs` / `chore` / `test` / `refactor`，描述用中文，如 `feat: 增加炼气期突破判定`。
-- 一次提交只做一件事；不相关的改动拆开提交。
-- 每版拆成 3–5 个可独立全绿的切片；每片通过 `npm run verify` 后立即提交，再开始下一片。
-- 具体执行与中断恢复流程见 `docs/development/workflow.md`。
+Event 表示“事实已经发生”。
 
-## 8. AI 协作与规则来源
+例如：
 
-发生冲突时按以下顺序确定当前规则：
+```ts
+{
+  type: "cultivation.stage_advanced",
+  fromStage: "炼气",
+  toStage: "筑基"
+}
+```
 
-1. `AGENTS.md`：项目永久工程约束与唯一规范源。
-2. 当前版本规格：只定义本版目标、非目标、行为和验收标准。
-3. `docs/development/current-task.md`：当前 HEAD、实际进度、命令结果、阻塞和下一步。
-4. `docs/development/workflow.md`：切片、验证、提交、交接与报告流程。
-5. 长期记忆、旧报告与聊天记录：只能作为历史背景，不得覆盖以上仓库文件和实际 Git 状态。
+不要混用 Command 与 Event。
 
-- 本仓库固定使用 **npm**；外部工作区的 bun 偏好不适用于本项目。
-- 本仓库当前固定直接在 **main** 开发；历史 `ui` / `char` / `core` 或 feature-branch 策略已经失效。
-- AI 开始或恢复任务时，只需读取 `AGENTS.md`、当前版本规格、`current-task.md` 并检查 Git；不得用旧记忆猜测当前进度。
-- 精简提示词入口见 `docs/development/ai-context.md`；不要在每版提示中重复粘贴本文件的永久规则。
+推荐命名（点号分隔 domain 与动作，复合词用下划线，与现有代码一致）：
+
+```text
+Command:
+domain.verb
+
+Event:
+domain.past_form
+```
+
+例如：
+
+```text
+time.advance
+cultivation.breakthrough
+
+time.advanced
+life_event.triggered
+cultivation.gained
+cultivation.breakthrough_failed
+character/died
+```
+
+---
+
+## 7. Scope Control
+
+Agent 必须优先完成当前任务的最小闭环。
+
+可以顺带处理：
+
+- 当前任务必须修复的问题
+- 阻塞当前任务的问题
+- 极小范围必要重构
+
+不要因为发现“可以优化”就扩大成大规模重构。
+
+非必要问题记录到：
+
+```text
+Technical Debt
+```
+
+---
+
+## 8. Refactor Rules
+
+重构时尽量不要同时大规模改变：
+
+```text
+Architecture
++
+Behavior
++
+Game Balance
+```
+
+优先拆分：
+
+```text
+Refactor
+```
+
+与：
+
+```text
+Behavior Change
+```
+
+数值平衡调整优先通过 Config / Rule Data 完成，而不是修改 Engine。
+
+---
+
+## 9. Validation
+
+完成任务前，根据项目已有 scripts 执行适用项：
+
+```text
+lint
+typecheck
+unit test
+integration test
+simulation smoke test
+build
+```
+
+使用项目当前 Package Manager，不得随意混用 npm / pnpm / yarn。
+
+如果某项没有执行，必须明确标记：
+
+```text
+Not Run
+```
+
+不得写成：
+
+```text
+Passed
+```
+
+---
+
+## 10. DEVELOPMENT_STATUS.md
+
+每次实际修改项目后，必须新增或更新本次任务记录。
+
+至少记录：
+
+```md
+### YYYY-MM-DD - Task Name
+
+Status: Completed / Partial / Blocked
+
+Changes:
+- ...
+
+Contracts:
+- ...
+
+Tests:
+- ...
+
+Validation:
+- ...
+
+Files:
+- ...
+
+Remaining:
+- ...
+
+Notes:
+- ...
+```
+
+状态文档描述的是“当前项目真实状态”，不是 Git Commit Log。
+
+如果修改导致系统当前状态发生变化，同时更新：
+
+- Implemented Systems
+- In Progress
+- Known Issues
+- Technical Debt
+- Next Recommended Tasks
+
+---
+
+## 11. Definition of Done
+
+任务只有满足以下条件后才可以标记 `Completed`：
+
+- 功能实现完成。
+- 相关 Contract 已同步。
+- 必要测试已添加或更新。
+- 相关验证已实际执行。
+- 没有已知未处理 Regression。
+- `DEVELOPMENT_STATUS.md` 已更新。
+
+如果缺失必要部分：
+
+```text
+Status: Partial
+```
+
+如果存在阻塞：
+
+```text
+Status: Blocked
+```
+
+---
+
+## 12. Pre-Completion Checklist
+
+完成任务前检查：
+
+- [ ] 是否跨模块直接修改了 State？
+- [ ] 是否绕过 Public Contract？
+- [ ] 是否新增 deep import？
+- [ ] 是否新增循环依赖？
+- [ ] Domain 是否依赖 UI？
+- [ ] 是否直接使用 `Math.random()`？
+- [ ] 是否直接使用 `Date.now()` 表达游戏时间？
+- [ ] 是否引入 `any` / `as any` 掩盖类型问题？
+- [ ] 是否复制已有 Game Rule？
+- [ ] 是否有相应测试？
+- [ ] 是否实际执行相关验证？
+- [ ] 是否更新 `DEVELOPMENT_STATUS.md`？
+
+---
+
+## 13. Final Report
+
+任务完成后使用简洁格式汇报：
+
+```text
+Implemented
+- ...
+
+Contracts
+- ...
+
+Tests
+- ...
+
+Validation
+- ...
+
+Development Status
+- Updated DEVELOPMENT_STATUS.md
+
+Remaining
+- ...
+```
+
+不要输出虚假的验证结果。
+
+---
+
+## 14. Golden Rules
+
+> 不直接修改别人的 State。
+
+> 不绕过 Public Contract。
+
+> 不让 Domain 依赖 UI。
+
+> 不在核心逻辑直接使用 Math.random。
+
+> 不用 Date.now 表达游戏时间。
+
+> 不复制 Game Rule。
+
+> 不通过 any 掩盖类型问题。
+
+> 不删除测试来掩盖 Regression。
+
+> 不在未执行测试时声称测试通过。
+
+> Contract、Implementation、Test、Development Status 必须一起演进。
