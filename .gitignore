@@ -1,4 +1,8 @@
 .alma-snapshots
+.alma/
+
+# 本地诊断脚本；可复现验收统一使用 package.json 中的 simulate:* 命令
+scratch-*.ts
 
 # 依赖
 node_modules/
