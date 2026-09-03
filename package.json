@@ -8,7 +8,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "demo": "tsx src/demo.ts",
-    "simulate": "tsx src/simulate.ts"
+    "simulate": "tsx src/simulate.ts",
+    "simulate:golden": "tsx src/validate-simulation.ts golden",
+    "simulate:balance": "tsx src/validate-simulation.ts balance",
+    "simulate:anomalies": "tsx src/validate-simulation.ts anomalies"
   },
   "devDependencies": {
     "@types/node": "^26.4.0",
