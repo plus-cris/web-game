@@ -16,6 +16,8 @@ import {
 import { validateCultivationConfig } from "../systems/cultivation/validateCultivationConfig.ts"
 import type { GlobalModifierRuntimeOptions } from "../systems/cultivation/globalModifiers.ts"
 import { validateLifeEventPools } from "../systems/life-events/validateLifeEventPools.ts"
+import { validateTechniqueTable } from "../systems/techniques/validateTechniqueTable.ts"
+import { TECHNIQUE_TABLE } from "../data/techniques.ts"
 import type { ResourcesConfig } from "./resources/resource.types.ts"
 import { RESOURCE_CONFIG } from "../data/resources.ts"
 import { validateResourcesConfig } from "./resources/validateResourcesConfig.ts"
@@ -27,9 +29,10 @@ export interface DispatchResult {
 
 /**
  * 修炼子系统注入项：配置必填，判定策略可选（默认配置成功率判定）。
- * v0.14：modifiers 为全局修为修正的派生选项，缺省按 v0.14 暂定规则
- * 从 GameState 派生（主灵根 + defaultBaseSpeedCapBps + 无临时加成）；
- * 测试可注入完整快照（如中性 ×1）锁定与倍率无关的行为。
+ * v0.15：modifiers 为全局修为修正的派生选项（含功法表注入），
+ * 缺省按正式功法规则从 GameState 派生（无主修 ⇒ 中性 10000 BPS；
+ * 有主修 ⇒ 功法五行 + 功法速度上限 + 功法加成）；测试可注入完整快照
+ * （如中性 ×1）锁定与倍率无关的行为。
  */
 export interface CultivationRuntimeOptions {
   config: CultivationConfig
@@ -60,8 +63,8 @@ export interface CultivationRuntimeOptions {
  * resolveTick → LifeEventResolver → resolveEffect 决定 resource.change
  * 的上下限截断；initialState 的资源初值则来自 createInitialState 的配置。
  *
- * v0.14 修为倍率：cultivation.modifiers 派生选项（缺省按 v0.14 暂定
- * 规则从 GameState 派生）经同一链路透传，LifeEventResolver 在每个
+ * v0.14 修为倍率：cultivation.modifiers 派生选项（缺省按正式功法规则
+ * 从 GameState 派生）经同一链路透传，LifeEventResolver 在每个
  * Effect 结算前派生快照，cultivation.add 统一在 resolveEffect 结算——
  * 修为增长速度变化会移动大境界突破的 RNG 消耗年份，事件流随之漂移
  * 属预期，不做随机补齐。
@@ -90,11 +93,20 @@ export class GameEngine {
     if (resourceConfigErrors.length > 0) {
       throw new RangeError(`资源配置非法：${resourceConfigErrors.join("；")}`)
     }
+    // v0.15 功法表经 modifiers 透传（不新增裸构造参数）；即使注入了
+    // cultivationGain 快照也校验表——非法配置一律构造期失败，不留运行期盲区
+    const modifierOptions = cultivation.modifiers ?? {}
+    const techniqueTableErrors = validateTechniqueTable(
+      modifierOptions.techniques ?? TECHNIQUE_TABLE,
+    )
+    if (techniqueTableErrors.length > 0) {
+      throw new RangeError(`功法表非法：${techniqueTableErrors.join("；")}`)
+    }
     this.state = initialState
     this.pools = pools
     this.cultivationConfig = cultivation.config
     this.cultivationStrategy = cultivation.strategy ?? probabilityMajorBreakthrough
-    this.modifierOptions = cultivation.modifiers ?? {}
+    this.modifierOptions = modifierOptions
     this.resources = resources
     this.cultivationConfigErrors = validateCultivationConfig(cultivation.config)
   }

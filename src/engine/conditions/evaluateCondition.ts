@@ -51,6 +51,14 @@ export function evaluateCondition(
       return state.player.acquired.resources[condition.resource] >= condition.value
     case "resource.at_most":
       return state.player.acquired.resources[condition.resource] <= condition.value
+    case "innate.main_root_is":
+      // v0.15：主灵根等值判定，只读先天命格，零 RNG 消耗
+      return state.player.innate.mainRootElement === condition.element
+    case "technique.active":
+      // v0.15：主修功法有无，只读功法持有状态，零 RNG 消耗
+      return state.player.acquired.techniques.activeTechniqueId !== null
+    case "technique.none":
+      return state.player.acquired.techniques.activeTechniqueId === null
   }
 }
 

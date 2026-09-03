@@ -218,15 +218,14 @@ describe("人生事件领域值（中文）", () => {
     expect(choreOutcomes?.map((outcome) => outcome.id)).toEqual(["坚持磨炼", "勉强完成"])
   })
 
-  it("flag key 使用中文：掌握基础修炼法 / 遇见云游老道", () => {
+  it("flag key 使用中文：遇见云游老道（v0.15 移除 掌握基础修炼法，功法状态单一真相）", () => {
+    // v0.15 起生产 conditions 的类型联合已不含 flag.exists / flag.not_exists
+    // （功法解锁改走 technique.active / technique.none）——类型层证明无 flag 条件，
+    // 此处用序列化做运行期兜底：未来若重新引入 flag 条件则显式失败
+    expect(JSON.stringify(LIFE_EVENT_POOLS)).not.toMatch(/flag\.(exists|not_exists)/)
     const flagKeys = new Set<string>()
     for (const pool of LIFE_EVENT_POOLS) {
       for (const event of pool.events) {
-        for (const condition of event.conditions) {
-          if (condition.type === "flag.exists" || condition.type === "flag.not_exists") {
-            flagKeys.add(condition.key)
-          }
-        }
         for (const effect of event.effects ?? []) {
           // 生产内容表只使用 flag.set（flag.unset 属于协议但无内容引用）
           if (effect.type === "flag.set") {
@@ -235,7 +234,7 @@ describe("人生事件领域值（中文）", () => {
         }
       }
     }
-    expect(flagKeys).toEqual(new Set(["掌握基础修炼法", "遇见云游老道"]))
+    expect(flagKeys).toEqual(new Set(["遇见云游老道"]))
   })
 
   it("事件链条件引用中文 eventId：云游老道 → 老道传法", () => {

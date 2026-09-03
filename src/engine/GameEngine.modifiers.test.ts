@@ -21,32 +21,74 @@ function initialState(seed: number) {
   })
 }
 
+/** 塞入主修功法的 state 派生基准（v0.15：有功法才走亲和/世界/加成通道） */
+function stateWithTechnique(activeTechniqueId: string) {
+  const base = initialState(11)
+  return {
+    ...base,
+    player: {
+      ...base.player,
+      acquired: {
+        ...base.player.acquired,
+        techniques: { knownTechniqueIds: [activeTechniqueId], activeTechniqueId },
+      },
+    },
+  }
+}
+
 /** 注入指定倍率的引擎选项（小上下文单事件池走不到生产内容，直接用生产池） */
 function runtimeWithMultiplier(multiplierBps: number): CultivationRuntimeOptions {
   return {
     config: CULTIVATION_CONFIG,
-    modifiers: { cultivationGain: { techniqueElement: "土", multiplierBps, speedCapBps: multiplierBps } },
+    modifiers: {
+      cultivationGain: {
+        techniqueId: null,
+        techniqueElement: null,
+        techniqueGrade: null,
+        techniqueSpeedBonusBps: 0,
+        multiplierBps,
+        speedCapBps: multiplierBps,
+      },
+    },
   }
 }
 
 describe("GameEngine 修为获取倍率（v0.14）", () => {
-  it("默认派生生效：cultivation.gained 的 multiplierBps = deriveGlobalModifiers(state)", () => {
+  it("默认派生生效：无功法段中性 10000，学功法后段按功法派生（土命格 13830）", () => {
     const engine = new GameEngine(initialState(11), LIFE_EVENT_POOLS)
     const { state, events } = engine.dispatch({ type: "time.advance", amount: 40 })
+
+    const learnedAt = events.findIndex((event) => event.type === "technique.learned")
+    expect(learnedAt).toBeGreaterThan(-1)
+    // 测试命格主灵根土 + 中性世界 ⇒ 云游老道传授 厚土培元功 并自动主修
+    const learned = events[learnedAt]
+    expect(learned).toMatchObject({
+      techniqueId: "厚土培元功",
+      becameActive: true,
+    })
 
     const gained = events.filter(
       (event): event is Extract<DomainEvent, { type: "cultivation.gained" }> =>
         event.type === "cultivation.gained",
     )
     expect(gained.length).toBeGreaterThan(0)
-    // v0.14 派生源（命格 / 世界）终身不变：每个事件的倍率都与派生结果一致
-    const derived = deriveGlobalModifiers(initialState(11))
-    for (const event of gained) {
-      expect(event.multiplierBps).toBe(derived.cultivationGain.multiplierBps)
+    let seenLearned = false
+    for (const [index, event] of events.entries()) {
+      if (index === learnedAt) {
+        seenLearned = true
+      }
+      if (event.type !== "cultivation.gained") {
+        continue
+      }
+      // 学功法前严格 10000（无功法中性，不读主灵根）；学功法后 = 派生口径
+      const expected = seenLearned
+        ? deriveGlobalModifiers(stateWithTechnique("厚土培元功")).cultivationGain.multiplierBps
+        : 10000
+      expect(event.multiplierBps).toBe(expected)
       expect(event.amount).toBe(
         settleCultivationGain({
           baseAmount: event.baseAmount,
-          multiplierBps: derived.cultivationGain.multiplierBps,
+          multiplierBps: event.multiplierBps,
         }).amount,
       )
     }

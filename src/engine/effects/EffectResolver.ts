@@ -68,6 +68,17 @@ export function resolveEffect(
         },
       ]
     }
+    case "technique.learn":
+      // becameActive 在翻译时刻读当前 state（与 character.die 捕获 age 同口径）：
+      // 「当时无主修 ⇒ 本功法自动成为主修」是结算事实，落地不再回读判定
+      return [
+        {
+          type: "technique.learned",
+          characterId: state.player.id,
+          techniqueId: effect.techniqueId,
+          becameActive: state.player.acquired.techniques.activeTechniqueId === null,
+        },
+      ]
     case "flag.set":
       return [{ type: "flag.set", key: effect.key }]
     case "flag.unset":

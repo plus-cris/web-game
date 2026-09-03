@@ -18,7 +18,14 @@ function contextWithMultiplier(multiplierBps: number): EffectResolutionContext {
   return {
     resources: RESOURCE_CONFIG,
     modifiers: {
-      cultivationGain: { techniqueElement: "土", multiplierBps, speedCapBps: multiplierBps },
+      cultivationGain: {
+        techniqueId: null,
+        techniqueElement: null,
+        techniqueGrade: null,
+        techniqueSpeedBonusBps: 0,
+        multiplierBps,
+        speedCapBps: multiplierBps,
+      },
     },
   }
 }
@@ -111,7 +118,7 @@ describe("resolveEffect", () => {
       ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
       player: {
         ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }).player,
-        acquired: { resources: { 气血: 0, 灵石: 0, 声望: 0, 真气: 0 } },
+        acquired: { resources: { 气血: 0, 灵石: 0, 声望: 0, 真气: 0 }, techniques: { knownTechniqueIds: [], activeTechniqueId: null } },
       },
     }
     expect(resolveEffect(state, { type: "resource.change", resource: "气血", amount: -5 }, neutralContext())).toEqual([

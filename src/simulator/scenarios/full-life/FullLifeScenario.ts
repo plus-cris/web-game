@@ -121,6 +121,8 @@ export const fullLifeScenario: SimulationScenario<FullLifeConfig, FullLifeSample
       cultivationInsightCount: tally.eventCounts["偶有所悟"] ?? 0,
       // 终局后天资源（v0.9）：拷贝一份，样本不与引擎状态共享引用
       finalResources: { ...finalState.player.acquired.resources },
+      // v0.15：终局主修功法（null = 一生未得传功法）
+      finalActiveTechniqueId: finalState.player.acquired.techniques.activeTechniqueId,
     }
   },
 }

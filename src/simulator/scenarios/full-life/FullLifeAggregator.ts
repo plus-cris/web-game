@@ -5,11 +5,12 @@ import type { ResourceId } from "../../../engine/resources/resource.types.ts"
 import { addNumericValue, createNumericSummary } from "../../stats/NumericSummary.ts"
 import type { NumericSummary } from "../../stats/NumericSummary.ts"
 import type { CountRate } from "../character-genesis/CharacterGenesisTypes.ts"
-import { FULL_LIFE_DEATH_CAUSES, FULL_LIFE_RESOURCE_IDS } from "./FullLifeTypes.ts"
+import { FULL_LIFE_DEATH_CAUSES, FULL_LIFE_RESOURCE_IDS, NO_TECHNIQUE_KEY } from "./FullLifeTypes.ts"
 import type {
   FullLifeSample,
   FullLifeSimulationResult,
   IntelligenceInsightEntry,
+  TechniqueExpEntry,
 } from "./FullLifeTypes.ts"
 
 function createCountRate(): CountRate {
@@ -17,6 +18,17 @@ function createCountRate(): CountRate {
 }
 
 function createElementRealmRecord(): Record<Element, Record<string, CountRate>> {
+  return {
+    木: {},
+    火: {},
+    土: {},
+    金: {},
+    水: {},
+  }
+}
+
+/** v0.15：主灵根 → 功法键 → 局数（交叉计数表） */
+function createElementTechniqueRecord(): Record<Element, Record<string, number>> {
   return {
     木: {},
     火: {},
@@ -45,6 +57,11 @@ function createInsightEntry(): IntelligenceInsightEntry {
   return { runs: 0, occurrences: 0, averagePerRun: 0 }
 }
 
+/** v0.15：功法修为行：add 只累加 runs / totalExp，均值推迟到 finalize */
+function createTechniqueExpEntry(): TechniqueExpEntry {
+  return { runs: 0, totalExp: 0, averageExp: 0 }
+}
+
 function createResult(): FullLifeSimulationResult {
   return {
     total: 0,
@@ -64,6 +81,9 @@ function createResult(): FullLifeSimulationResult {
     cultivationInsightCount: createNumericSummary(),
     insightByIntelligence: {},
     resources: createResourceSummaries(),
+    finalTechnique: {},
+    finalExpByTechnique: {},
+    techniqueByMainRoot: createElementTechniqueRecord(),
   }
 }
 
@@ -103,6 +123,16 @@ export const fullLifeAggregator = {
     for (const id of FULL_LIFE_RESOURCE_IDS) {
       addNumericValue(state.resources[id], sample.finalResources[id])
     }
+    // v0.15：功法三视角——总分布 / 按功法修为 / 主灵根 × 功法交叉。
+    // null 主修以 NO_TECHNIQUE_KEY 行承载（JSON 键必须是 string）
+    const techniqueKey = sample.finalActiveTechniqueId ?? NO_TECHNIQUE_KEY
+    bumpRealm(state.finalTechnique, techniqueKey)
+    const expEntry = state.finalExpByTechnique[techniqueKey] ?? createTechniqueExpEntry()
+    expEntry.runs++
+    expEntry.totalExp += sample.finalExp
+    state.finalExpByTechnique[techniqueKey] = expEntry
+    const elementTechniques = state.techniqueByMainRoot[sample.mainRootElement]
+    elementTechniques[techniqueKey] = (elementTechniques[techniqueKey] ?? 0) + 1
   },
   finalize(state) {
     for (const cause of FULL_LIFE_DEATH_CAUSES) {
@@ -123,6 +153,12 @@ export const fullLifeAggregator = {
     }
     for (const entry of Object.values(state.insightByIntelligence)) {
       entry.averagePerRun = entry.runs === 0 ? 0 : entry.occurrences / entry.runs
+    }
+    for (const entry of Object.values(state.finalTechnique)) {
+      setRate(entry, state.total)
+    }
+    for (const entry of Object.values(state.finalExpByTechnique)) {
+      entry.averageExp = entry.runs === 0 ? 0 : entry.totalExp / entry.runs
     }
     return state
   },

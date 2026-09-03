@@ -26,7 +26,7 @@ describe("applyEvent", () => {
   })
 
   it("time.advanced 同时推进 year 与 age，不动其他字段", () => {
-    const state = { ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), time: { year: 10 }, player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } }, cultivation: { stage: "凡人", phase: null, exp: 5 }, life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null } } }
+    const state = { ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), time: { year: 10 }, player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: { knownTechniqueIds: [], activeTechniqueId: null } }, cultivation: { stage: "凡人", phase: null, exp: 5 }, life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null } } }
     const next = applyEvent(state, { type: "time.advanced", from: 10, to: 11 })
     expect(next.time.year).toBe(11)
     expect(next.player.age).toBe(11)
@@ -34,7 +34,7 @@ describe("applyEvent", () => {
   })
 
   it("cultivation.gained 只累加 amount（结算事实落地，不二次乘倍率）且不修改传入的 state", () => {
-    const state = { ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } }, cultivation: { stage: "凡人", phase: null, exp: 15 }, life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null } } }
+    const state = { ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: { knownTechniqueIds: [], activeTechniqueId: null } }, cultivation: { stage: "凡人", phase: null, exp: 15 }, life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null } } }
     // 字段故意错开：若落地重算（10 × 20000 BPS = 20）会得到 35，正确行为是 15 + 7 = 22
     const next = applyEvent(state, { type: "cultivation.gained", characterId: "player", baseAmount: 10, multiplierBps: 20000, amount: 7 })
     expect(next.player.cultivation.exp).toBe(22)
@@ -44,7 +44,7 @@ describe("applyEvent", () => {
   })
 
   it("phase_advanced 只更新 stage/phase，exp 完整保留", () => {
-    const state = { ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } }, cultivation: { stage: "炼气", phase: "初期", exp: 350 }, life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null } } }
+    const state = { ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: { knownTechniqueIds: [], activeTechniqueId: null } }, cultivation: { stage: "炼气", phase: "初期", exp: 350 }, life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null } } }
     const next = applyEvent(state, {
       type: "cultivation.phase_advanced",
       characterId: "player",
@@ -57,7 +57,7 @@ describe("applyEvent", () => {
   })
 
   it("stage_advanced 只更新 stage/phase，exp 完整保留", () => {
-    const state = { ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } }, cultivation: { stage: "凡人", phase: null, exp: 120 }, life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null } } }
+    const state = { ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: { knownTechniqueIds: [], activeTechniqueId: null } }, cultivation: { stage: "凡人", phase: null, exp: 120 }, life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null } } }
     const next = applyEvent(state, {
       type: "cultivation.stage_advanced",
       characterId: "player",
@@ -235,7 +235,7 @@ describe("applyEvent", () => {
 
   it("immutable：不修改传入的 state（冻结入参，含 eventHistory / flags 路径）", () => {
     const state = deepFreeze(
-      { ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), time: { year: 10 }, player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } }, cultivation: { stage: "凡人", phase: null, exp: 0 }, life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null } } },
+      { ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), time: { year: 10 }, player: { id: "player", age: 10, innate: createTestInnateProfile(), acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: { knownTechniqueIds: [], activeTechniqueId: null } }, cultivation: { stage: "凡人", phase: null, exp: 0 }, life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null } } },
     )
     expect(() => applyEvent(state, { type: "time.advanced", from: 10, to: 11 })).not.toThrow()
     expect(() => applyEvent(state, { type: "cultivation.gained", characterId: "player", baseAmount: 10, multiplierBps: 10000, amount: 10 })).not.toThrow()

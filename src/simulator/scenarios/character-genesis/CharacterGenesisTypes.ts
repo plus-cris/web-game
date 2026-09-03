@@ -34,8 +34,8 @@ export interface CharacterGenesisSample {
   /** v0.13：本局世界事实（灵气浓度 + 世界背景，投胎链抽取） */
   world: WorldState
   /**
-   * v0.13：以主灵根为假想功法五行、默认基础上限（15000 BPS）结算的
-   * 最终修炼速度倍率（BPS）。观察口径——不建立功法持有状态。
+   * v0.15：按主灵根匹配的凡品基础功法（正式功法表查定义）结算的
+   * 最终修炼速度倍率（BPS）——功法五行 / 上限 / 加成全部取自功法定义。
    */
   finalMultiplierBps: number
 }
@@ -79,6 +79,6 @@ export interface CharacterGenesisSimulationResult {
   qiConcentrationDistribution: Record<QiConcentrationId, CountRate>
   /** v0.13：rate 以 total 为分母。 */
   backgroundDistribution: Record<WorldBackgroundId, CountRate>
-  /** v0.13：主灵根假想功法的最终修炼速度倍率分布（BPS） */
+  /** v0.15：主灵根匹配功法下的最终修炼速度倍率分布（BPS） */
   finalMultiplierBps: NumericSummary
 }

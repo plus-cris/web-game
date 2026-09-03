@@ -16,7 +16,11 @@ import type {
 } from "./scenarios/character-genesis/CharacterGenesisTypes.ts"
 import { fullLifeAggregator } from "./scenarios/full-life/FullLifeAggregator.ts"
 import { fullLifeScenario } from "./scenarios/full-life/FullLifeScenario.ts"
-import { FULL_LIFE_DEATH_CAUSES, FULL_LIFE_RESOURCE_IDS } from "./scenarios/full-life/FullLifeTypes.ts"
+import {
+  FULL_LIFE_DEATH_CAUSES,
+  FULL_LIFE_RESOURCE_IDS,
+  NO_TECHNIQUE_KEY,
+} from "./scenarios/full-life/FullLifeTypes.ts"
 import type { FullLifeSimulationResult } from "./scenarios/full-life/FullLifeTypes.ts"
 
 /** 各场景 CLI 默认值：full-life 单局跑满一生，默认批量小于 genesis */
@@ -264,6 +268,11 @@ function formatSummaryLine(label: string, key: string, summary: {
 /** 动态键 CountRate 表：按 count 降序、同数按字典序，输出稳定可 diff */
 function sortedCountRateEntries(record: Record<string, CountRate>): [string, CountRate][] {
   return Object.entries(record).sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+}
+
+/** 功法动态键展示名：null 行译作「无功法」，其余即功法 ID */
+function techniqueLabel(techniqueKey: string): string {
+  return techniqueKey === NO_TECHNIQUE_KEY ? "无功法" : techniqueKey
 }
 
 export function formatFullLifeReport(

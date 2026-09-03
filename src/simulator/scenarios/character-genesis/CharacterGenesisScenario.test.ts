@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { SeededRandom } from "../../../engine/rng/SeededRandom.ts"
 import { generateCharacterGenesis } from "../../../systems/genesis/generateCharacterGenesis.ts"
 import { calculatePracticeEfficiency } from "../../../systems/cultivation/practiceEfficiency.ts"
-import { CULTIVATION_EFFICIENCY_CONFIG } from "../../../data/cultivation-efficiency.ts"
+import { TECHNIQUE_TABLE } from "../../../data/techniques.ts"
 import { characterGenesisScenario } from "./CharacterGenesisScenario.ts"
 import type { CharacterGenesisGrade, CharacterGenesisTalentId } from "./CharacterGenesisTypes.ts"
 
@@ -21,11 +21,23 @@ describe("characterGenesisScenario", () => {
     const context = { runIndex: 7, seed }
     const productionResult = generateCharacterGenesis(new SeededRandom(seed))
     const sample = characterGenesisScenario.run(context, {})
+    // v0.15：期望倍率 = 匹配主灵根的凡品基础功法（element / cap / +1000 加成全部来自功法表）
+    const expectedTechnique = TECHNIQUE_TABLE.techniques.find(
+      (candidate) =>
+        candidate.id
+        === TECHNIQUE_TABLE.mainRootTechniqueByElement[
+          productionResult.innate.mainRootElement
+        ],
+    )
+    if (expectedTechnique === undefined) {
+      throw new Error("生产功法表缺少主灵根映射（validateTechniqueTable 应已拦截）")
+    }
     const expectedEfficiency = calculatePracticeEfficiency({
       affinity: productionResult.innate.affinity,
-      techniqueElement: productionResult.innate.mainRootElement,
+      techniqueElement: expectedTechnique.element,
       world: productionResult.world,
-      baseSpeedCapBps: CULTIVATION_EFFICIENCY_CONFIG.defaultBaseSpeedCapBps,
+      baseSpeedCapBps: expectedTechnique.baseSpeedCapBps,
+      otherSpeedBonusBps: expectedTechnique.cultivationSpeedBonusBps,
     })
 
     expect(sample).toEqual({

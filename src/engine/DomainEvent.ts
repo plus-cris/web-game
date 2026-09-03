@@ -1,6 +1,7 @@
 import type { GameCommand } from "./GameCommand.ts"
 import type { DeathCause } from "./GameState.ts"
 import type { ResourceId } from "./resources/resource.types.ts"
+import type { TechniqueId } from "./techniques/technique.types.ts"
 
 /**
  * DomainEvent 表示「已经发生的游戏事实」——不是剧情内容，也不是 UI 指令。
@@ -53,6 +54,18 @@ export interface ResourceChangedEvent {
   requestedDelta: number
   appliedDelta: number
   after: number
+}
+
+/**
+ * 学得功法（v0.15）：一个 technique.learn Effect 恰好产生一条。
+ * becameActive 由 EffectResolver 在翻译时刻从 GameState 判定
+ * （当时无主修 ⇒ 本功法自动成为主修），落地只依据事件字段、不查表。
+ */
+export interface TechniqueLearnedEvent {
+  type: "technique.learned"
+  characterId: string
+  techniqueId: TechniqueId
+  becameActive: boolean
 }
 
 /**
@@ -150,6 +163,7 @@ export type DomainEvent =
   | LifeEventOutcomeResolvedEvent
   | CultivationGainedEvent
   | ResourceChangedEvent
+  | TechniqueLearnedEvent
   | CultivationBreakthroughAttemptedEvent
   | CultivationPhaseAdvancedEvent
   | CultivationStageAdvancedEvent

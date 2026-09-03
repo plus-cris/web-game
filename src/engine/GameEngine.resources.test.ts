@@ -403,22 +403,30 @@ describe("真气资源（v0.11）", () => {
 })
 
 
-describe("v0.14 基线迁移：全局修为获取倍率统一结算", () => {
+describe("v0.15 基线迁移：正式功法与修为速度修正闭环", () => {
   /**
    * 金标史：
-   * - v0.12 → v0.13：投胎链在寿元之后新增两次世界抽取，事件流整体漂移。
-   * - v0.13 → v0.14（本次）：所有 cultivation.add 在 Effect → DomainEvent
-   *   边界统一乘以全局修为倍率（主灵根亲和 × 世界参数，avg ≈ 1.27×）。
-   *   倍率计算本身零 RNG，但修为增速变化使大境界突破判定提前 /
-   *   延后，突破 RNG 消耗年份移动，后续人生事件流与聚合金标整体漂移——
-   *   属 v0.14 规格内预期，不做随机补齐。故重新采集金标：
- * - 单局 seed=314159：寿元 76、世界 灵气稀薄 × 百宗并立、终局资源
- *   与 v0.13 逐项一致（本局无突破命令，RNG 流不漂移，只有修为数值
- *   被倍率放大：exp 1270 → 1376，倍率 11060 BPS）；完整事件流 sha256；
-   * - full-life 200 局 seed=v011-baseline：境界分布重心上移（大圆满
-   *   58 → 108、后期 104 → 80、初期 1 例消失），finalExp avg
-   *   1018 → 1279；naturalLifespan 统计逐键不变（15894 / 65 / 91 /
-   *   79.47）——倍率在投胎之后生效，先天结算不受漂移影响。
+   * - v0.12 → v0.13：投胎链新增两次世界抽取，事件流漂移。
+   * - v0.13 → v0.14：cultivation.add 统一乘全局倍率（主灵根假想功法口径）。
+   * - v0.14 → v0.15（本次）：
+   *   ① 老道传法效果从 flag.set(掌握基础修炼法)+修为 改为五路 Outcome
+   *      （innate.main_root_is 确定性判定，水灵根作末位 fallback）——
+   *      事件流新增 life_event.outcome_resolved 与 technique.learned，
+   *      移除 flag.set；功法解锁条件（潜心修炼/偶有所悟/坊市购药）从
+   *      flag.exists 改为 technique.active，候选资格语义等价、零 RNG；
+   *   ② 无功法期倍率从「主灵根派生」改为中性 10000（无五行可依，
+   *      不读亲和/世界）；学功法后 +1000 BPS（凡品）受 cap 截断。
+   *   修为数值变化 → 突破 RNG 消耗年份漂移 → 事件流整体漂移，属规格内
+   *   预期，不做随机补齐。重新采集金标：
+   * - 单局 seed=314159（主灵根火）：学功法前 gained 一律 10000（首三条
+   *   mult=10000 即中性证据），老道传授 赤炎吐纳法 自动主修，其后倍率
+   *   12060 = 10000 + 火亲和 2060 + 灵气稀薄 -1000 + 凡品功法 1000；
+   *   exp 1376 → 1528；终局资源逐项与 v0.14 一致（resource.change 不经
+   *   倍率，资源路径不受修为漂移影响）；flags 只剩 遇见云游老道。
+   * - full-life 200 局 seed=v011-baseline：寿元统计逐键不变（15894/65/
+   *   91/79.47，功法在投胎后生效）；大圆满 108 → 129、finalExp avg
+   *   1278.925 → 1373.235、phase 突破 496 → 518；outcomeTotals 新增
+   *   老道传法五路键（36/37/42/47/38 = 200，主灵根映射零错位）。
    */
   it("单局事件流金标（sha256）与终局状态", () => {
     const { finalState, events } = runLifeSimulation({
@@ -427,68 +435,116 @@ describe("v0.14 基线迁移：全局修为获取倍率统一结算", () => {
     })
 
     const hash = createHash("sha256").update(JSON.stringify(events)).digest("hex")
-    expect(hash).toBe("34d7286c32481f983bfc05d5a70e0aeaa498fc12ab311b9b21ab440085d7d40f")
-    // 寿元 76 < 80：角色在第 76 年寿终，终局封锁截断剩余循环（与 v0.13 一致）
+    expect(hash).toBe("408895da86aa1b8e6b515f659d5ffa4d3b1fea72a2d23f5577878dbe61cbf98d")
+    // 寿元 76 < 80：角色在第 76 年寿终，终局封锁截断剩余循环（历代一致）
     expect(finalState.player.life.naturalLifespan).toBe(76)
     expect(finalState.player.life.lifespanLimit).toBe(76)
     expect(finalState.player.life.death).toEqual({ cause: "寿尽", age: 76, atYear: 76 })
-    // v0.14：本局倍率 11060 BPS = 基数 10000 + 主灵根亲和加成 2060
-    // + 灵气稀薄 -1000；全部 cultivation.gained 按此结算，事件携带完整事实
-    const firstGain = events.find(
+    // v0.15：主灵根火 ⇒ 云游老道传授 赤炎吐纳法，首本功法自动主修
+    const learned = events.find(
+      (event): event is Extract<DomainEvent, { type: "technique.learned" }> =>
+        event.type === "technique.learned",
+    )
+    expect(learned).toEqual({
+      type: "technique.learned",
+      characterId: "player",
+      techniqueId: "赤炎吐纳法",
+      becameActive: true,
+    })
+    expect(finalState.player.acquired.techniques).toEqual({
+      knownTechniqueIds: ["赤炎吐纳法"],
+      activeTechniqueId: "赤炎吐纳法",
+    })
+    // 倍率分段：学功法前中性 10000（不读主灵根），学功法后 12060（+1000 功法加成）
+    const learnedIndex = events.findIndex((event) => event.type === "technique.learned")
+    const gained = events.filter(
       (event): event is Extract<DomainEvent, { type: "cultivation.gained" }> =>
         event.type === "cultivation.gained",
     )
-    expect(firstGain).toMatchObject({ multiplierBps: 11060 })
-    expect(finalState.player.cultivation).toMatchObject({ stage: "凡人", phase: null, exp: 1376 })
+    expect(
+      gained.filter((event) => events.indexOf(event) < learnedIndex).every(
+        (event) => event.multiplierBps === 10000,
+      ),
+    ).toBe(true)
+    expect(
+      gained.filter((event) => events.indexOf(event) > learnedIndex).every(
+        (event) => event.multiplierBps === 12060,
+      ),
+    ).toBe(true)
+    expect(finalState.player.cultivation).toMatchObject({ stage: "凡人", phase: null, exp: 1528 })
     expect(finalState.player.acquired.resources["气血"]).toBe(49)
     expect(finalState.player.acquired.resources["灵石"]).toBe(12)
     expect(finalState.player.acquired.resources["声望"]).toBe(100)
     expect(finalState.player.acquired.resources["真气"]).toBe(0)
-    // v0.13：世界事实入局且随存档序列化
+    // v0.13 起世界事实入局；v0.15 起「掌握基础修炼法」flag 移除（功法状态单一真相）
     expect(finalState.world).toEqual({ qiConcentrationId: "灵气稀薄", backgroundId: "百宗并立" })
+    expect(finalState.flags).toEqual({ 遇见云游老道: true })
   })
 
-  it("full-life 200 局聚合金标（境界 / 突破 / 修为 / 资源 / 事件 / 寿元）", () => {
+  it("full-life 200 局聚合金标（境界 / 突破 / 修为 / 资源 / 事件 / 寿元 / 功法）", () => {
     const result = runFullLifeSimulation({ runs: 200, seed: "v011-baseline" }).result
 
     expect(result.total).toBe(200)
     expect(result.finalRealm).toEqual({
-      "炼气:后期": { count: 80, rate: 0.4 },
-      "炼气:大圆满": { count: 108, rate: 0.54 },
-      "炼气:中期": { count: 12, rate: 0.06 },
+      "炼气:大圆满": { count: 129, rate: 0.645 },
+      "炼气:后期": { count: 61, rate: 0.305 },
+      "炼气:中期": { count: 9, rate: 0.045 },
+      "炼气:初期": { count: 1, rate: 0.005 },
     })
     expect(result.stageBreakthroughs).toEqual({ count: 200, sum: 200, min: 1, max: 1, average: 1 })
-    expect(result.phaseBreakthroughs).toMatchObject({ count: 200, sum: 496, min: 1, max: 3, average: 2.48 })
-    expect(result.finalExp).toEqual({ count: 200, sum: 255785, min: 434, max: 2717, average: 1278.925 })
-    expect(result.resources["气血"]).toEqual({ count: 200, sum: 12577, min: 28, max: 75, average: 62.885 })
-    expect(result.resources["灵石"]).toEqual({ count: 200, sum: 2340, min: 0, max: 46, average: 11.7 })
-    expect(result.resources["声望"]).toEqual({ count: 200, sum: 14185, min: 15, max: 100, average: 70.925 })
+    expect(result.phaseBreakthroughs).toMatchObject({ count: 200, sum: 518, min: 0, max: 3, average: 2.59 })
+    expect(result.finalExp).toEqual({ count: 200, sum: 274647, min: 180, max: 2847, average: 1373.235 })
+    expect(result.resources["气血"]).toEqual({ count: 200, sum: 12686, min: 28, max: 75, average: 63.43 })
+    expect(result.resources["灵石"]).toEqual({ count: 200, sum: 2254, min: 0, max: 86, average: 11.27 })
+    expect(result.resources["声望"]).toEqual({ count: 200, sum: 14235, min: 15, max: 100, average: 71.175 })
     expect(result.resources["真气"]).toEqual({ count: 200, sum: 0, min: 0, max: 0, average: 0 })
-    // 寿元统计与 v0.13 基线逐键一致：修为倍率在投胎之后生效，先天结算不受漂移影响
+    // 寿元统计与 v0.14 基线逐键一致：功法在投胎之后生效，先天结算不受漂移影响
     expect(result.naturalLifespan).toEqual({ count: 200, sum: 15894, min: 65, max: 91, average: 79.47 })
     expect(result.eventTotals).toEqual({
-      平淡的一天: 9997,
-      杂役磨砺: 4251,
-      萍水相逢: 1364,
+      平淡的一天: 9949,
+      杂役磨砺: 4276,
+      萍水相逢: 1385,
       云游老道: 200,
       老道传法: 200,
-      潜心修炼: 10194,
-      坊市购药: 511,
-      偶有所悟: 762,
-      古迹奇遇: 1503,
-      静养生息: 935,
+      潜心修炼: 10212,
+      坊市购药: 521,
+      偶有所悟: 748,
+      古迹奇遇: 1504,
+      静养生息: 948,
       寿终正寝: 200,
-      同道指点: 756,
+      同道指点: 767,
     })
     expect(result.outcomeTotals).toEqual({
-      "杂役磨砺:坚持磨炼": 2029,
-      "萍水相逢:擦肩而过": 745,
-      "潜心修炼:心神不宁": 4820,
-      "萍水相逢:得到指点": 619,
-      "古迹奇遇:只得残篇": 736,
-      "杂役磨砺:勉强完成": 2222,
-      "潜心修炼:心无旁骛": 5374,
-      "古迹奇遇:获得传承": 767,
+      "杂役磨砺:坚持磨炼": 2061,
+      "萍水相逢:擦肩而过": 749,
+      "潜心修炼:心神不宁": 4797,
+      "古迹奇遇:只得残篇": 733,
+      "古迹奇遇:获得传承": 771,
+      "杂役磨砺:勉强完成": 2215,
+      "萍水相逢:得到指点": 636,
+      "潜心修炼:心无旁骛": 5415,
+      // v0.15：老道传法五路 Outcome = 主灵根分布（36+37+42+47+38 = 200）
+      "老道传法:得授白帝纳气诀": 36,
+      "老道传法:得授赤炎吐纳法": 37,
+      "老道传法:得授厚土培元功": 42,
+      "老道传法:得授青木引气诀": 47,
+      "老道传法:得授玄水周天法": 38,
+    })
+    // v0.15：最终主修功法分布——200 局全部学到功法（无「无功法」结局行）
+    expect(result.finalTechnique).toEqual({
+      白帝纳气诀: { count: 36, rate: 0.18 },
+      赤炎吐纳法: { count: 37, rate: 0.185 },
+      厚土培元功: { count: 42, rate: 0.21 },
+      青木引气诀: { count: 47, rate: 0.235 },
+      玄水周天法: { count: 38, rate: 0.19 },
+    })
+    // 主灵根 → 功法映射零错位（生产内容始终按五行传授）
+    expect(result.techniqueByMainRoot).toEqual({
+      木: { 青木引气诀: 47 },
+      火: { 赤炎吐纳法: 37 },
+      土: { 厚土培元功: 42 },
+      金: { 白帝纳气诀: 36 },
+      水: { 玄水周天法: 38 },
     })
   })
 })

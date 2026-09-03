@@ -2,6 +2,7 @@ import { createRngState } from "./rng/RngState.ts"
 import type { RngState } from "./rng/RngState.ts"
 import type { CharacterInnateProfile } from "./CharacterProfile.ts"
 import type { WorldState } from "./world/world.types.ts"
+import type { TechniqueState } from "./techniques/technique.types.ts"
 import { RESOURCE_CONFIG } from "../data/resources.ts"
 import { RESOURCE_IDS } from "./resources/resource.types.ts"
 import type { ResourceId, ResourcesConfig } from "./resources/resource.types.ts"
@@ -73,10 +74,12 @@ export interface LifeState {
 
 /**
  * 后天获得状态（v0.9）：与 innate（先天、终身不变）相对，
- * 由 life_event 结算逐步改变。resources 的键域是 ResourceId。
+ * 由 life_event 结算逐步改变。resources 的键域是 ResourceId；
+ * techniques（v0.15）只存功法 ID，定义查注入的功法内容表。
  */
 export interface AcquiredState {
   resources: Record<ResourceId, number>
+  techniques: TechniqueState
 }
 
 export interface CharacterState {
@@ -180,7 +183,11 @@ export function createInitialState(options: InitialStateOptions): GameState {
         lifespanLimit: naturalLifespan,
         death: null,
       },
-      acquired: { resources: createInitialResources(resources) },
+      acquired: {
+        resources: createInitialResources(resources),
+        // v0.15：开局无功法——学法走 technique.learned 事件，不在此预置
+        techniques: { knownTechniqueIds: [], activeTechniqueId: null },
+      },
     },
     world,
     rng: createRngState(seed),

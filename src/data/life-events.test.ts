@@ -6,6 +6,7 @@ import { createInitialState } from "../engine/GameState.ts"
 import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import type { RandomSource } from "../engine/rng/RandomSource.ts"
 import type { LifeEventDefinition } from "../systems/life-events/LifeEventDefinition.ts"
+import { TECHNIQUE_TABLE } from "./techniques.ts"
 import { createTestWorld } from "../testing/worldFixtures.ts"
 
 /** 可计数、可预置序列的桩 RNG */
@@ -53,27 +54,35 @@ function outcomesOf(poolId: string, eventId: string) {
   return event.outcomes
 }
 
-/** age 可调、功法 flag 可控的测试状态（intelligence 由 fixture 默认提供） */
-function stateWith(flags: Record<string, boolean>, age: number) {
+/** age 可调、主修功法可控的测试状态（intelligence 由 fixture 默认提供） */
+function stateWith(hasTechnique: boolean, age: number) {
   const base = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
   return {
     ...base,
     time: { year: age },
-    flags,
     player: {
       ...base.player,
       age,
       life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null },
+      acquired: hasTechnique
+        ? {
+            ...base.player.acquired,
+            techniques: {
+              knownTechniqueIds: ["厚土培元功"],
+              activeTechniqueId: "厚土培元功",
+            },
+          }
+        : base.player.acquired,
     },
   }
 }
 
-describe("偶有所悟数据链路（v0.6）", () => {
-  it("attribute.at_least 条件位于 age 与功法 flag 之后，参数为 intelligence 10 / 0.15", () => {
+describe("偶有所悟数据链路（v0.6；v0.15 功法条件化）", () => {
+  it("attribute.at_least 条件位于 age 与主修功法之后，参数为 intelligence 10 / 0.15", () => {
     const event = findEvent("修炼", "偶有所悟")
     expect(event.conditions).toEqual([
       { type: "age.at_least", value: 10 },
-      { type: "flag.exists", key: "掌握基础修炼法" },
+      { type: "technique.active" },
       { type: "attribute.at_least", attribute: "intelligence", value: 10, disturbanceRate: 0.15 },
     ])
   })
@@ -91,16 +100,16 @@ describe("偶有所悟数据链路（v0.6）", () => {
     const pool = LIFE_EVENT_POOLS.find((candidate) => candidate.id === "修炼")
     const rng = new CountingRng([])
     // age=5：age.at_least(10) 先失败，三条事件都不该走到 attribute 判定
-    const picked = selectOne(stateWith({ 掌握基础修炼法: true }, 5), pool!, new Set(), rng)
+    const picked = selectOne(stateWith(true, 5), pool!, new Set(), rng)
     expect(picked).toBeNull()
     expect(rng.nextCalls).toBe(0)
   })
 
-  it("功法 flag 不满足 ⇒ 智力判定不执行、零 RNG 消耗", () => {
+  it("无主修功法 ⇒ 智力判定不执行、零 RNG 消耗", () => {
     const pool = LIFE_EVENT_POOLS.find((candidate) => candidate.id === "修炼")
     const rng = new CountingRng([])
-    // age=20 但未获功法：flag.exists 失败先短路，attribute 判定不执行
-    const picked = selectOne(stateWith({}, 20), pool!, new Set(), rng)
+    // age=20 但未获功法：technique.active 失败先短路，attribute 判定不执行
+    const picked = selectOne(stateWith(false, 20), pool!, new Set(), rng)
     expect(picked).toBeNull()
     expect(rng.nextCalls).toBe(0)
   })
@@ -109,15 +118,63 @@ describe("偶有所悟数据链路（v0.6）", () => {
     const pool = LIFE_EVENT_POOLS.find((candidate) => candidate.id === "修炼")
     const rng = new CountingRng([0.5, 0.0])
     // fixture intelligence=10，roll=0.5 ⇒ disturbance=0 ⇒ effective 10 >= 10 通过
-    const picked = selectOne(
-      stateWith({ 掌握基础修炼法: true }, 20),
-      pool!,
-      new Set(),
-      rng,
-    )
+    const picked = selectOne(stateWith(true, 20), pool!, new Set(), rng)
     expect(picked).toBeDefined()
     // 潜心修炼确定性通过（0 RNG）；偶有所悟属性判定 1 次 + 抽取 1 次
     expect(rng.nextCalls).toBe(2)
+  })
+})
+
+describe("v0.15 老道传法：按主灵根自动传授对应功法", () => {
+  it("五种主灵根各有一条 Outcome 映射到五行一致的凡品功法", () => {
+    const outcomes = outcomesOf("修炼", "老道传法")
+    expect(outcomes).toHaveLength(5)
+    const fallback = outcomes[outcomes.length - 1]
+    if (fallback === undefined) {
+      throw new Error("老道传法 Outcome 缺末位 fallback")
+    }
+    const byConditionElement = new Map(
+      outcomes
+        .filter((outcome) => outcome.conditions.length > 0)
+        .map((outcome) => {
+          const condition = outcome.conditions[0]
+          if (condition?.type !== "innate.main_root_is") {
+            throw new Error(`期望首条件为 innate.main_root_is，实际 ${String(condition)}`)
+          }
+          return [condition.element, outcome] as const
+        }),
+    )
+    // 四个显式分支 + 末位无条件 fallback（水灵根）
+    expect(byConditionElement.size).toBe(4)
+    for (const [element, techniqueId] of Object.entries(
+      TECHNIQUE_TABLE.mainRootTechniqueByElement,
+    ) as Array<[keyof typeof TECHNIQUE_TABLE.mainRootTechniqueByElement, string]>) {
+      const outcome = byConditionElement.get(element) ?? fallback
+      expect(outcome.effects[0]).toEqual({ type: "technique.learn", techniqueId })
+      // 效果顺序固定：先学功法，再结算同事件修为
+      expect(outcome.effects[1]).toEqual({ type: "cultivation.add", amount: 20 })
+    }
+    // 末位 fallback 是水灵根分支（无条件 ⇒ 水主灵根落入）
+    expect(fallback.conditions).toEqual([])
+    expect(fallback.effects[0]).toEqual({
+      type: "technique.learn",
+      techniqueId: TECHNIQUE_TABLE.mainRootTechniqueByElement["水"],
+    })
+  })
+
+  it("老道传法条件：云游老道发生过 + 当前无主修功法，maxOccurrences 1", () => {
+    const event = findEvent("修炼", "老道传法")
+    expect(event.conditions).toEqual([
+      { type: "event.occurred", eventId: "云游老道" },
+      { type: "technique.none" },
+    ])
+    expect(event.maxOccurrences).toBe(1)
+    expect(event.weight).toBe(100)
+  })
+
+  it("生产数据不再引用「掌握基础修炼法」flag（单一真相来源）", () => {
+    const serialized = JSON.stringify(LIFE_EVENT_POOLS)
+    expect(serialized).not.toContain("掌握基础修炼法")
   })
 })
 
@@ -208,16 +265,15 @@ describe("v0.7 生产 LifeEvent Outcome 配置", () => {
     expect(findEvent("修炼", "潜心修炼")).toMatchObject({
       conditions: [
         { type: "age.at_least", value: 10 },
-        { type: "flag.exists", key: "掌握基础修炼法" },
+        { type: "technique.active" },
       ],
       weight: 80,
     })
   })
 
-  it("其余五条生产事件继续使用直接 effects，偶有所悟候选智力判定不迁移", () => {
+  it("其余四条生产事件继续使用直接 effects，偶有所悟候选智力判定不迁移", () => {
     for (const [poolId, eventId] of [
       ["终局", "寿终正寝"],
-      ["修炼", "老道传法"],
       ["修炼", "偶有所悟"],
       ["日常", "平淡的一天"],
       ["奇遇", "云游老道"],
@@ -237,16 +293,17 @@ describe("v0.7 生产 LifeEvent Outcome 配置", () => {
 
 /** 资源可调的测试状态：在 stateWith 基础上部分覆盖 acquired.resources */
 function stateWithResources(
-  flags: Record<string, boolean>,
+  hasTechnique: boolean,
   age: number,
   resources: Partial<{ 气血: number; 灵石: number; 声望: number }>,
 ) {
-  const base = stateWith(flags, age)
+  const base = stateWith(hasTechnique, age)
   return {
     ...base,
     player: {
       ...base.player,
       acquired: {
+        ...base.player.acquired,
         resources: { ...base.player.acquired.resources, ...resources },
       },
     },
@@ -266,10 +323,10 @@ describe("v0.9 后天资源因果链配置", () => {
     ])
   })
 
-  it("坊市购药：功法 flag + 灵石 ≥20，消耗 20 灵石换 15 修为，cooldown 3 / weight 40", () => {
+  it("坊市购药：主修功法 + 灵石 ≥20，消耗 20 灵石换 15 修为，cooldown 3 / weight 40", () => {
     const event = findEvent("日常", "坊市购药")
     expect(event.conditions).toEqual([
-      { type: "flag.exists", key: "掌握基础修炼法" },
+      { type: "technique.active" },
       { type: "resource.at_least", resource: "灵石", value: 20 },
     ])
     expect(event.cooldown).toBe(3)
@@ -298,21 +355,21 @@ describe("v0.9 后天资源因果链配置", () => {
     const rng = new CountingRng([])
 
     expect(
-      isLifeEventEligible(stateWithResources({}, 20, { 气血: 60 }), rest, rng),
+      isLifeEventEligible(stateWithResources(false, 20, { 气血: 60 }), rest, rng),
     ).toBe(true)
     expect(
-      isLifeEventEligible(stateWithResources({}, 20, { 气血: 61 }), rest, rng),
+      isLifeEventEligible(stateWithResources(false, 20, { 气血: 61 }), rest, rng),
     ).toBe(false)
     expect(
       isLifeEventEligible(
-        stateWithResources({ 掌握基础修炼法: true }, 20, { 灵石: 20 }),
+        stateWithResources(true, 20, { 灵石: 20 }),
         market,
         rng,
       ),
     ).toBe(true)
     expect(
       isLifeEventEligible(
-        stateWithResources({ 掌握基础修炼法: true }, 20, { 灵石: 19 }),
+        stateWithResources(true, 20, { 灵石: 19 }),
         market,
         rng,
       ),
@@ -326,15 +383,19 @@ describe("v0.9 后天资源因果链配置", () => {
     const rng = new CountingRng([])
     // 气血 100 / 无功法：静养生息与坊市购药都不可入池，
     // 平淡的一天与杂役磨砺无随机条件 ⇒ selectOne 只消耗 weightedPick 一次
-    const picked = selectOne(stateWithResources({}, 20, { 气血: 100 }), pool!, new Set(), rng)
+    const picked = selectOne(stateWithResources(false, 20, { 气血: 100 }), pool!, new Set(), rng)
     expect(picked).toBeDefined()
     expect(rng.nextCalls).toBe(1)
   })
 })
 
-describe("cultivation.add 基础值锁定（v0.14）", () => {
+describe("cultivation.add 基础值锁定（v0.14；v0.15 老道传法迁移至 Outcome）", () => {
   it("全部修为基础值保持数据表声明值（倍率只在结算边界应用，数据表不动）", () => {
     expect(collectCultivationBaseAmounts(LIFE_EVENT_POOLS)).toEqual([
+      "老道传法:20",
+      "老道传法:20",
+      "老道传法:20",
+      "老道传法:20",
       "老道传法:20",
       "潜心修炼:14",
       "潜心修炼:6",

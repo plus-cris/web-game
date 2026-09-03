@@ -5,12 +5,16 @@ import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPo
  *
  *   云游老道（maxOccurrences 1，只遇一次）
  *     → event.occurred 解锁 老道传法（maxOccurrences 1，传功法）
- *       → flag 掌握基础修炼法 解锁 潜心修炼 / 偶有所悟
+ *       → technique.active 解锁 潜心修炼 / 偶有所悟 / 坊市购药
+ *
+ * v0.15 老道传法 按主灵根自动传授对应凡品功法（technique.learn），
+ * 首功法自动设为主修；「掌握基础修炼法」flag 临时实现已整体移除，
+ * 功法有无以 acquired.techniques 为唯一真相。
  *
  * 偶有所悟 带 cooldown 3，验证冷却机制。
  *
  * v0.6 偶有所悟 追加 attribute.at_least（intelligence 10，
- * 扰动率 0.15），放在 age / 功法 flag 之后：前置确定性条件失败时
+ * 扰动率 0.15），放在 age / 功法条件之后：前置确定性条件失败时
  * 不消耗智力判定 RNG（RNG 消耗模式由数据声明的条件顺序决定）。
  *
  * v0.5 新增 终局 池（order 0，全表最高优先级）：
@@ -59,23 +63,66 @@ export const LIFE_EVENT_POOLS = [
     selection: { draws: 1, triggerChance: 1, replacement: false },
     events: [
       {
+        // v0.15：老道按主灵根自动传授对应凡品功法（无玩家选择）。
+        // 五分支覆盖五行全集，水灵根分支兼作末位无条件 fallback——
+        // 主灵根必属五行，任何命格都恰有一支命中。效果顺序固定：
+        // 先学功法（technique.learn，落地后同事件后续修为即按功法倍率
+        // 结算），再得传法修为。
         id: "老道传法",
         conditions: [
           { type: "event.occurred", eventId: "云游老道" },
-          { type: "flag.not_exists", key: "掌握基础修炼法" },
+          { type: "technique.none" },
         ],
         maxOccurrences: 1,
         weight: 100,
-        effects: [
-          { type: "flag.set", key: "掌握基础修炼法" },
-          { type: "cultivation.add", amount: 20 },
+        outcomes: [
+          {
+            id: "得授青木引气诀",
+            conditions: [{ type: "innate.main_root_is", element: "木" }],
+            effects: [
+              { type: "technique.learn", techniqueId: "青木引气诀" },
+              { type: "cultivation.add", amount: 20 },
+            ],
+          },
+          {
+            id: "得授赤炎吐纳法",
+            conditions: [{ type: "innate.main_root_is", element: "火" }],
+            effects: [
+              { type: "technique.learn", techniqueId: "赤炎吐纳法" },
+              { type: "cultivation.add", amount: 20 },
+            ],
+          },
+          {
+            id: "得授厚土培元功",
+            conditions: [{ type: "innate.main_root_is", element: "土" }],
+            effects: [
+              { type: "technique.learn", techniqueId: "厚土培元功" },
+              { type: "cultivation.add", amount: 20 },
+            ],
+          },
+          {
+            id: "得授白帝纳气诀",
+            conditions: [{ type: "innate.main_root_is", element: "金" }],
+            effects: [
+              { type: "technique.learn", techniqueId: "白帝纳气诀" },
+              { type: "cultivation.add", amount: 20 },
+            ],
+          },
+          {
+            id: "得授玄水周天法",
+            conditions: [],
+            effects: [
+              { type: "technique.learn", techniqueId: "玄水周天法" },
+              { type: "cultivation.add", amount: 20 },
+            ],
+          },
         ],
       },
       {
         id: "潜心修炼",
         conditions: [
           { type: "age.at_least", value: 10 },
-          { type: "flag.exists", key: "掌握基础修炼法" },
+          { type: "technique.active" },
         ],
         weight: 80,
         outcomes: [
@@ -102,7 +149,7 @@ export const LIFE_EVENT_POOLS = [
         id: "偶有所悟",
         conditions: [
           { type: "age.at_least", value: 10 },
-          { type: "flag.exists", key: "掌握基础修炼法" },
+          { type: "technique.active" },
           {
             type: "attribute.at_least",
             attribute: "intelligence",
@@ -182,7 +229,7 @@ export const LIFE_EVENT_POOLS = [
         // v0.9：灵石 + 功法齐备时自动购药换修为（消耗型因果链出口）
         id: "坊市购药",
         conditions: [
-          { type: "flag.exists", key: "掌握基础修炼法" },
+          { type: "technique.active" },
           { type: "resource.at_least", resource: "灵石", value: 20 },
         ],
         cooldown: 3,

@@ -64,7 +64,7 @@ function stateAtCultivation(
       id: "player",
       age: 20,
       innate: createTestInnateProfile(),
-      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } },
+      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: { knownTechniqueIds: [], activeTechniqueId: null } },
       cultivation: { stage, phase, exp },
       life: { status: "alive", naturalLifespan: 80, lifespanLimit: 80, death: null },
     },

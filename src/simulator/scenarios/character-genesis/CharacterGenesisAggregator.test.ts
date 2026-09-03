@@ -190,9 +190,10 @@ describe("characterGenesisAggregator", () => {
       expect(entry.rate).toBe(entry.count / result.total)
     }
 
-    // 主灵根假想功法倍率：落在最差 5800 与最佳 17800 的理论边界内
+    // v0.15：匹配主灵根的凡品基础功法倍率（+1000 BPS 受 cap 截断）：
+    // 理论边界 = 最差 native 5800 + 1000 与最佳 native 17800 + 1000
     expect(result.finalMultiplierBps.count).toBe(1_000)
-    expect(result.finalMultiplierBps.min).toBeGreaterThanOrEqual(5800)
-    expect(result.finalMultiplierBps.max).toBeLessThanOrEqual(17800)
+    expect(result.finalMultiplierBps.min).toBeGreaterThanOrEqual(6800)
+    expect(result.finalMultiplierBps.max).toBeLessThanOrEqual(18800)
   })
 })

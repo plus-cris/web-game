@@ -42,7 +42,7 @@ function stateAt(age: number, exp = 0): GameState {
       id: "player",
       age,
       innate: createTestInnateProfile(),
-      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } },
+      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: { knownTechniqueIds: [], activeTechniqueId: null } },
       cultivation: { stage: "凡人", phase: null, exp },
       // 80 岁：普通 tick 用例不触发终局（终局用例单独构造小寿命）
       life: { status: "alive", naturalLifespan: 80, lifespanLimit: 80, death: null },

@@ -2,6 +2,7 @@ import type { DeathCause } from "../../../engine/GameState.ts"
 import type { LifeConfig } from "../../../systems/life/life.types.ts"
 import type { Element } from "../../../engine/CharacterProfile.ts"
 import type { ResourceId } from "../../../engine/resources/resource.types.ts"
+import type { TechniqueId } from "../../../engine/techniques/technique.types.ts"
 import type { NumericSummary } from "../../stats/NumericSummary.ts"
 import type { CountRate } from "../character-genesis/CharacterGenesisTypes.ts"
 
@@ -34,6 +35,12 @@ export const FULL_LIFE_RESOURCE_IDS = [
   "真气",
 ] as const satisfies readonly ResourceId[]
 
+/**
+ * 无主修功法在动态键表中的行键（v0.15）：JSON 对象键必须是 string，
+ * 用字面量 "null" 承载 null 语义；展示层译作「无功法」。
+ */
+export const NO_TECHNIQUE_KEY = "null"
+
 /** 单局样本：投胎底色 + 终局事实 + 途中成就 */
 export interface FullLifeSample {
   mainRootElement: Element
@@ -58,6 +65,8 @@ export interface FullLifeSample {
   cultivationInsightCount: number
   /** 终局时三项后天资源的持有量（v0.9） */
   finalResources: Record<ResourceId, number>
+  /** v0.15：终局主修功法（从终态 acquired.techniques 读取，null = 无功法） */
+  finalActiveTechniqueId: TechniqueId | null
 }
 
 /** 按原始智力分组的顿悟统计（v0.6） */
@@ -96,4 +105,26 @@ export interface FullLifeSimulationResult {
   insightByIntelligence: Record<string, IntelligenceInsightEntry>
   /** 终局后天资源分布（v0.9）：每种资源一项 NumericSummary */
   resources: Record<ResourceId, NumericSummary>
+  /**
+   * v0.15：最终主修功法分布（动态键：出现过的功法 ID + "null"=无功法）；
+   * rate 以 total 为分母——"null" 行即无功法结局数量与占比
+   */
+  finalTechnique: Record<string, CountRate>
+  /** v0.15：按主修功法的最终修为统计（动态键同上）；averageExp 在 finalize 计算 */
+  finalExpByTechnique: Record<string, TechniqueExpEntry>
+  /**
+   * v0.15：主灵根 → 最终主修功法（含 "null"=无功法）→ 局数。
+   * 用于验证生产内容映射始终匹配（木→青木引气诀 等）
+   */
+  techniqueByMainRoot: Record<Element, Record<string, number>>
+}
+
+/** 按主修功法的最终修为统计行（v0.15）：averageExp 在 finalize 计算 */
+export interface TechniqueExpEntry {
+  /** 该功法的局数 */
+  runs: number
+  /** 该功法全部局的最终修为之和 */
+  totalExp: number
+  /** totalExp / runs */
+  averageExp: number
 }

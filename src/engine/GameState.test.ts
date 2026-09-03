@@ -70,6 +70,8 @@ describe("createInitialState（后天资源，v0.9）", () => {
 
     expect(state.player.acquired).toEqual({
       resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 },
+      // v0.15：初始无功法（known 空、active null），展示名「无功法」但表无假定义
+      techniques: { knownTechniqueIds: [], activeTechniqueId: null },
     })
     expect(RESOURCE_CONFIG["气血"].initial).toBe(100) // 注入不污染内容表
   })
@@ -80,6 +82,7 @@ describe("createInitialState（后天资源，v0.9）", () => {
 
     expect(a.player.acquired).not.toBe(b.player.acquired)
     expect(a.player.acquired.resources).not.toBe(b.player.acquired.resources)
+    expect(a.player.acquired.techniques).not.toBe(b.player.acquired.techniques)
     a.player.acquired.resources["气血"] = 1
     expect(b.player.acquired.resources["气血"]).toBe(100)
   })

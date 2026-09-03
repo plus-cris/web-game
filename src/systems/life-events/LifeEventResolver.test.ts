@@ -266,7 +266,14 @@ describe("resolveLifeEvent 修为获取倍率（v0.14）", () => {
       {
         resources: RESOURCE_CONFIG,
         modifiers: {
-          cultivationGain: { techniqueElement: "土", multiplierBps: 20000, speedCapBps: 20000 },
+          cultivationGain: {
+            techniqueId: null,
+            techniqueElement: null,
+            techniqueGrade: null,
+            techniqueSpeedBonusBps: 0,
+            multiplierBps: 20000,
+            speedCapBps: 20000,
+          },
         },
       },
     )
@@ -279,7 +286,21 @@ describe("resolveLifeEvent 修为获取倍率（v0.14）", () => {
   })
 
   it("modifiers: {} ⇒ 派生口径生效，multiplierBps 与 deriveGlobalModifiers(state) 一致", () => {
-    const state = stateWithConstitution(10)
+    // v0.15：无功法 state 派生为中性 10000，测不出派生路径——预置主修功法
+    const base = stateWithConstitution(10)
+    const state: GameState = {
+      ...base,
+      player: {
+        ...base.player,
+        acquired: {
+          ...base.player.acquired,
+          techniques: {
+            knownTechniqueIds: ["厚土培元功"],
+            activeTechniqueId: "厚土培元功",
+          },
+        },
+      },
+    }
     const result = resolveLifeEvent(
       state,
       directEvent([{ type: "cultivation.add", amount: 45 }]),
@@ -313,7 +334,14 @@ describe("resolveLifeEvent 修为获取倍率（v0.14）", () => {
       {
         resources: RESOURCE_CONFIG,
         modifiers: {
-          cultivationGain: { techniqueElement: "土", multiplierBps: 11320, speedCapBps: 11320 },
+          cultivationGain: {
+            techniqueId: null,
+            techniqueElement: null,
+            techniqueGrade: null,
+            techniqueSpeedBonusBps: 0,
+            multiplierBps: 11320,
+            speedCapBps: 11320,
+          },
         },
       },
     )

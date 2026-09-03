@@ -116,6 +116,29 @@ export function applyEvent(state: GameState, event: DomainEvent): GameState {
         },
       }
     }
+    case "technique.learned": {
+      // 只依据事件字段落地，不查功法表：knownTechniqueIds 幂等不重复插入；
+      // becameActive 且当前无主修 ⇒ 设为该功法，已有主修不覆盖。
+      // 值不变（重复学习）也返回新对象——与 resource.changed 截断为 0 同口径
+      const techniques = state.player.acquired.techniques
+      const knownTechniqueIds = techniques.knownTechniqueIds.includes(event.techniqueId)
+        ? techniques.knownTechniqueIds
+        : [...techniques.knownTechniqueIds, event.techniqueId]
+      const activeTechniqueId =
+        event.becameActive && techniques.activeTechniqueId === null
+          ? event.techniqueId
+          : techniques.activeTechniqueId
+      return {
+        ...state,
+        player: {
+          ...state.player,
+          acquired: {
+            ...state.player.acquired,
+            techniques: { knownTechniqueIds, activeTechniqueId },
+          },
+        },
+      }
+    }
     case "life_event.outcome_resolved":
       // Outcome 只进入事件流供日志与模拟统计消费，不扩张 GameState / 存档。
       return state

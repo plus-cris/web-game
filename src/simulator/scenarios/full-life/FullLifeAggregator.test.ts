@@ -24,6 +24,7 @@ function sample(overrides: Partial<FullLifeSample> = {}): FullLifeSample {
     intelligence: 10,
     cultivationInsightCount: 3,
     finalResources: { 气血: 80, 灵石: 10, 声望: 0, 真气: 0 },
+    finalActiveTechniqueId: null,
     ...overrides,
   }
 }
@@ -187,5 +188,36 @@ describe("fullLifeAggregator", () => {
       occurrences: 1,
       averagePerRun: 1,
     })
+  })
+})
+
+describe("fullLifeAggregator 功法统计（v0.15）", () => {
+  it("主修功法分布 / 无功法结局 / 按功法修为均值 / 主灵根映射交叉", () => {
+    const result = aggregate([
+      sample({ mainRootElement: "木", finalActiveTechniqueId: "青木引气诀", finalExp: 100 }),
+      sample({ mainRootElement: "木", finalActiveTechniqueId: "青木引气诀", finalExp: 300 }),
+      sample({ mainRootElement: "土", finalActiveTechniqueId: "厚土培元功", finalExp: 200 }),
+      sample({ finalActiveTechniqueId: null, finalExp: 50 }),
+    ])
+
+    // 功法分布：rate 以 total 为分母；"null" 键即无功法结局
+    expect(result.finalTechnique).toEqual({
+      青木引气诀: { count: 2, rate: 0.5 },
+      厚土培元功: { count: 1, rate: 0.25 },
+      null: { count: 1, rate: 0.25 },
+    })
+    // 按功法的修为均值在 finalize 计算
+    expect(result.finalExpByTechnique["青木引气诀"]).toEqual({
+      runs: 2,
+      totalExp: 400,
+      averageExp: 200,
+    })
+    expect(result.finalExpByTechnique["厚土培元功"]?.averageExp).toBe(200)
+    expect(result.finalExpByTechnique["null"]?.averageExp).toBe(50)
+    // 主灵根 × 功法交叉：验证生产映射的统计口径
+    // （第 4 个样本未覆盖 mainRootElement，默认木灵根 + 无功法）
+    expect(result.techniqueByMainRoot["木"]).toEqual({ 青木引气诀: 2, null: 1 })
+    expect(result.techniqueByMainRoot["土"]).toEqual({ 厚土培元功: 1 })
+    expect(result.techniqueByMainRoot["水"]).toEqual({})
   })
 })

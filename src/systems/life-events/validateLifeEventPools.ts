@@ -14,6 +14,9 @@ function effectsOf(event: LifeEventPoolDefinition["events"][number]): readonly E
  *
  * v0.14：cultivation.add 的 amount 是修为结算的基础值，必须为正安全
  * 整数（settleCultivationGain 同口径，配置层提前拦截）。
+ * v0.15：technique.learn 的 techniqueId 必须为非空字符串；是否存在于
+ * 功法表不在此校验（测试可注入自定义池），未知 ID 由
+ * deriveGlobalModifiers 查表快速失败。
  */
 export function validateLifeEventPools(
   pools: readonly LifeEventPoolDefinition[],
@@ -31,6 +34,14 @@ export function validateLifeEventPools(
         ) {
           errors.push(
             `${prefix}: cultivation.add 的 amount 必须为正安全整数，收到 ${effect.amount}`,
+          )
+        }
+        if (
+          effect.type === "technique.learn" &&
+          (typeof effect.techniqueId !== "string" || effect.techniqueId === "")
+        ) {
+          errors.push(
+            `${prefix}: technique.learn 的 techniqueId 必须为非空字符串，收到 ${String(effect.techniqueId)}`,
           )
         }
       }

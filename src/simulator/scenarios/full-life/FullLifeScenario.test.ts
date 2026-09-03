@@ -125,6 +125,7 @@ describe("fullLifeScenario（投胎 → 人生 → 死亡 单局）", () => {
       "古迹奇遇",
       "萍水相逢",
       "潜心修炼",
+      "老道传法", // v0.15 起按主灵根分五路 Outcome 自动传授
     ]
     const outcomeTotal = Object.values(sample.outcomeCounts).reduce((sum, count) => sum + count, 0)
     const branchTriggerTotal = branchEventIds.reduce(

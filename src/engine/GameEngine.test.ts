@@ -11,7 +11,11 @@ import type { Effect } from "./effects/Effect.ts"
 import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPoolDefinition.ts"
 import { createTestWorld } from "../testing/worldFixtures.ts"
 
-function initialStateAtAge10(seed: number, flags: Record<string, boolean> = {}) {
+function initialStateAtAge10(
+  seed: number,
+  flags: Record<string, boolean> = {},
+  hasTechnique = false,
+) {
   return {
     ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
     time: { year: 10 },
@@ -19,7 +23,8 @@ function initialStateAtAge10(seed: number, flags: Record<string, boolean> = {}) 
       id: "player",
       age: 10,
       innate: createTestInnateProfile(),
-      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } },
+      // hasTechnique：预置厚土培元功为主修（v0.15 起功法状态是解锁真相源，flag 不再复用）
+      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: hasTechnique ? { knownTechniqueIds: ["厚土培元功"], activeTechniqueId: "厚土培元功" } : { knownTechniqueIds: [], activeTechniqueId: null } },
       cultivation: { stage: "凡人", phase: null, exp: 0 },
       // 默认内容表 lifespan 80：普通用例不触发终局（终局用例单独注入小寿命）
       life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null },
@@ -215,8 +220,8 @@ describe("GameEngine.dispatch(time.advance)", () => {
   })
 
   it("amount = 3 ⇒ 三个完整单年周期，修为经 applyEvent 生效", () => {
-    // 预置功法 flag：cultivation 池必触发，与 daily 池合计每 tick ≥2
-    const engine = new GameEngine(initialStateAtAge10(1, { 掌握基础修炼法: true }))
+    // 预置主修功法：cultivation 池必触发（潜心修炼候选），与 daily 池合计每 tick ≥2
+    const engine = new GameEngine(initialStateAtAge10(1, {}, true))
     const { state, events } = engine.dispatch({ type: "time.advance", amount: 3 })
 
     expect(state.time.year).toBe(13)
