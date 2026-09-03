@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { fixedLife } from "../../testing/lifeFixtures.ts"
 import { createNewGame } from "./createNewGame.ts"
 import { generateCharacterGenesis } from "./generateCharacterGenesis.ts"
 import { reincarnate } from "../reincarnation/reincarnation.ts"
@@ -9,12 +10,7 @@ import { GameEngine } from "../../engine/GameEngine.ts"
 import { LIFE_CONFIG } from "../../data/life.ts"
 import { WORLD_CONFIG } from "../../data/world.ts"
 import type { WorldTablesConfig } from "../../engine/world/world.types.ts"
-import type { LifeConfig } from "../life/life.types.ts"
 
-/** 锁定寿元的测试 LifeConfig：偏移与体质系数归零，寿元恒等于 n */
-function fixedLife(n: number): LifeConfig {
-  return { baseLifespan: n, randomOffsetMin: 0, randomOffsetMax: 0, constitutionFactor: 0 }
-}
 
 /**
  * 生产新游戏工厂的核心契约（v0.12）：

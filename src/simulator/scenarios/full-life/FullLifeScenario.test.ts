@@ -1,13 +1,9 @@
 import { describe, expect, it } from "vitest"
+import { fixedLife } from "../../../testing/lifeFixtures.ts"
 import { fullLifeScenario } from "./FullLifeScenario.ts"
 import type { FullLifeConfig, FullLifeSample } from "./FullLifeTypes.ts"
 import type { SimulationRunContext } from "../../core/SimulationTypes.ts"
-import type { LifeConfig } from "../../../systems/life/life.types.ts"
 
-/** 锁定寿元的测试 LifeConfig：偏移与体质系数归零，寿元恒等于 n */
-function fixedLife(n: number): LifeConfig {
-  return { baseLifespan: n, randomOffsetMin: 0, randomOffsetMax: 0, constitutionFactor: 0 }
-}
 
 function contextAt(runIndex: number): SimulationRunContext {
   return { runIndex, seed: 1_000 + runIndex * 7919 }

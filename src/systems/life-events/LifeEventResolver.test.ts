@@ -1,64 +1,26 @@
 import { describe, expect, it } from "vitest"
-import { createInitialState } from "../../engine/GameState.ts"
 import type { GameState } from "../../engine/GameState.ts"
-import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import { settleCultivationGain } from "../../engine/cultivation/settleCultivationGain.ts"
 import { RESOURCE_CONFIG } from "../../data/resources.ts"
 import { deriveGlobalModifiers } from "../cultivation/globalModifiers.ts"
 import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
 import { deepFreeze } from "../../testing/deepFreeze.ts"
-import type { LifeEventDefinition, LifeEventOutcome } from "./LifeEventDefinition.ts"
+import { createTestGameState } from "../../testing/gameStateFixtures.ts"
+import { createFlatMultiplierModifiers } from "../../testing/modifierFixtures.ts"
+import { StubRng } from "../../testing/stubRng.ts"
+import { testEvent, testOutcomeEvent } from "../../testing/lifeEventFixtures.ts"
+import type { LifeEventOutcome } from "./LifeEventDefinition.ts"
 import { resolveLifeEvent } from "./LifeEventResolver.ts"
-import { createTestWorld } from "../../testing/worldFixtures.ts"
-
-class CountingRng implements RandomSource {
-  nextCalls = 0
-  intCalls = 0
-  chanceCalls = 0
-  private index = 0
-
-  constructor(private readonly values: readonly number[]) {}
-
-  next(): number {
-    this.nextCalls++
-    const value = this.values[this.index]
-    this.index++
-    return value ?? 0
-  }
-
-  int(min: number, _max: number): number {
-    this.intCalls++
-    return min
-  }
-
-  chance(_probability: number): boolean {
-    this.chanceCalls++
-    return false
-  }
-}
 
 function stateWithConstitution(constitution: number): GameState {
-  const innate = createTestInnateProfile({
-    attributes: {
-      constitution,
-      intelligence: 10,
-      willpower: 10,
-      charisma: 10,
-      luck: 10,
+  return createTestGameState({
+    year: 20,
+    player: {
+      innate: createTestInnateProfile({
+        attributes: { constitution, intelligence: 10, willpower: 10, charisma: 10, luck: 10 },
+      }),
     },
   })
-  const base = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate })
-  return { ...base, time: { year: 20 }, player: { ...base.player, age: 20 } }
-}
-
-function directEvent(
-  effects: Extract<LifeEventDefinition, { effects: readonly unknown[] }>["effects"],
-): LifeEventDefinition {
-  return { id: "direct", conditions: [], weight: 1, effects }
-}
-
-function branchedEvent(outcomes: readonly LifeEventOutcome[]): LifeEventDefinition {
-  return { id: "branched", conditions: [], weight: 1, outcomes }
 }
 
 const constitutionCheck = {
@@ -71,11 +33,13 @@ const constitutionCheck = {
 describe("resolveLifeEvent 直接 effects 兼容", () => {
   it("triggered 立即落地，Effects 按声明顺序产生并落地", () => {
     const input = deepFreeze(stateWithConstitution(10))
-    const rng = new CountingRng([])
-    const result = resolveLifeEvent(input, directEvent([
-      { type: "cultivation.add", amount: 2 },
-      { type: "flag.set", key: "trained" },
-    ]), rng)
+    const rng = new StubRng([])
+    const result = resolveLifeEvent(input, testEvent("direct", {
+      effects: [
+        { type: "cultivation.add", amount: 2 },
+        { type: "flag.set", key: "trained" },
+      ],
+    }), rng)
 
     expect(result.events).toEqual([
       { type: "life_event.triggered", eventId: "direct" },
@@ -91,8 +55,8 @@ describe("resolveLifeEvent 直接 effects 兼容", () => {
 
   it("直接 effects（包括 effects: []）在解析阶段消耗 0 RNG", () => {
     for (const effects of [[], [{ type: "cultivation.add", amount: 1 }]] as const) {
-      const rng = new CountingRng([0.5])
-      resolveLifeEvent(stateWithConstitution(10), directEvent(effects), rng)
+      const rng = new StubRng([0.5])
+      resolveLifeEvent(stateWithConstitution(10), testEvent("direct", { effects }), rng)
       expect({ next: rng.nextCalls, chance: rng.chanceCalls, int: rng.intCalls }).toEqual({
         next: 0,
         chance: 0,
@@ -104,14 +68,14 @@ describe("resolveLifeEvent 直接 effects 兼容", () => {
 
 describe("resolveLifeEvent 自动 Outcome", () => {
   it("Outcome Conditions 读取 triggered 已落地后的最新 state", () => {
-    const result = resolveLifeEvent(stateWithConstitution(10), branchedEvent([
+    const result = resolveLifeEvent(stateWithConstitution(10), testOutcomeEvent("branched", [
       {
         id: "sees_trigger",
         conditions: [{ type: "event.occurred", eventId: "branched" }],
         effects: [{ type: "cultivation.add", amount: 3 }],
       },
       { id: "fallback", conditions: [], effects: [] },
-    ]), new CountingRng([]))
+    ]), new StubRng([]))
 
     expect(result.events).toEqual([
       { type: "life_event.triggered", eventId: "branched" },
@@ -121,8 +85,8 @@ describe("resolveLifeEvent 自动 Outcome", () => {
   })
 
   it("属性 Outcome 通过：记录 resolved 后只执行获胜 effects", () => {
-    const rng = new CountingRng([0.5])
-    const result = resolveLifeEvent(stateWithConstitution(10), branchedEvent([
+    const rng = new StubRng([0.5])
+    const result = resolveLifeEvent(stateWithConstitution(10), testOutcomeEvent("branched", [
       { id: "success", conditions: [constitutionCheck], effects: [{ type: "cultivation.add", amount: 14 }] },
       { id: "fallback", conditions: [], effects: [{ type: "cultivation.add", amount: 6 }] },
     ]), rng)
@@ -137,8 +101,8 @@ describe("resolveLifeEvent 自动 Outcome", () => {
   })
 
   it("属性 Outcome 失败后无条件 fallback 生效，fallback 消耗 0 RNG", () => {
-    const rng = new CountingRng([0.5])
-    const result = resolveLifeEvent(stateWithConstitution(1), branchedEvent([
+    const rng = new StubRng([0.5])
+    const result = resolveLifeEvent(stateWithConstitution(1), testOutcomeEvent("branched", [
       { id: "success", conditions: [constitutionCheck], effects: [] },
       { id: "fallback", conditions: [], effects: [{ type: "cultivation.add", amount: 6 }] },
     ]), rng)
@@ -154,8 +118,8 @@ describe("resolveLifeEvent 自动 Outcome", () => {
   })
 
   it("前一个 Outcome 通过后立即短路，后续随机 Outcome 不检查", () => {
-    const rng = new CountingRng([0.5, 0.5])
-    const result = resolveLifeEvent(stateWithConstitution(10), branchedEvent([
+    const rng = new StubRng([0.5, 0.5])
+    const result = resolveLifeEvent(stateWithConstitution(10), testOutcomeEvent("branched", [
       { id: "first", conditions: [constitutionCheck], effects: [] },
       { id: "second", conditions: [constitutionCheck], effects: [] },
       { id: "fallback", conditions: [], effects: [] },
@@ -167,8 +131,8 @@ describe("resolveLifeEvent 自动 Outcome", () => {
 
   it("前一个 Outcome 失败、第二个通过：只消费实际执行到的两个随机条件", () => {
     const first = { ...constitutionCheck, value: 20 }
-    const rng = new CountingRng([0.5, 0.5, 0.5])
-    const result = resolveLifeEvent(stateWithConstitution(10), branchedEvent([
+    const rng = new StubRng([0.5, 0.5, 0.5])
+    const result = resolveLifeEvent(stateWithConstitution(10), testOutcomeEvent("branched", [
       { id: "first", conditions: [first], effects: [] },
       { id: "second", conditions: [constitutionCheck], effects: [] },
       { id: "fallback", conditions: [], effects: [] },
@@ -179,8 +143,8 @@ describe("resolveLifeEvent 自动 Outcome", () => {
   })
 
   it("disturbanceRate=0 仍消费一次；resolved 本身不调用 chance/int/weightedPick", () => {
-    const rng = new CountingRng([0.5])
-    resolveLifeEvent(stateWithConstitution(10), branchedEvent([
+    const rng = new StubRng([0.5])
+    resolveLifeEvent(stateWithConstitution(10), testOutcomeEvent("branched", [
       {
         id: "zero_rate",
         conditions: [{ ...constitutionCheck, disturbanceRate: 0 }],
@@ -198,18 +162,18 @@ describe("resolveLifeEvent 自动 Outcome", () => {
 
   it("非法配置运行时无 Outcome 匹配时 fail fast，且不修改输入 state", () => {
     const input = deepFreeze(stateWithConstitution(10))
-    const definition = branchedEvent([
+    const definition = testOutcomeEvent("branched", [
       { id: "impossible", conditions: [{ type: "age.at_least", value: 99 }], effects: [] },
     ])
 
-    expect(() => resolveLifeEvent(input, definition, new CountingRng([]))).toThrowError(
+    expect(() => resolveLifeEvent(input, definition, new StubRng([]))).toThrowError(
       new RangeError('LifeEvent "branched" 没有匹配的 Outcome'),
     )
     expect(input.eventHistory.occurrences["branched"]).toBeUndefined()
   })
 
   it("Outcome Effects 顺序落地，后一个 Effect 使用前一个落地后的 state", () => {
-    const result = resolveLifeEvent(stateWithConstitution(10), branchedEvent([
+    const result = resolveLifeEvent(stateWithConstitution(10), testOutcomeEvent("branched", [
       {
         id: "sequence",
         conditions: [],
@@ -219,7 +183,7 @@ describe("resolveLifeEvent 自动 Outcome", () => {
           { type: "flag.unset", key: "temporary" },
         ],
       },
-    ]), new CountingRng([]))
+    ]), new StubRng([]))
 
     expect(result.events).toEqual([
       { type: "life_event.triggered", eventId: "branched" },
@@ -233,8 +197,8 @@ describe("resolveLifeEvent 自动 Outcome", () => {
   })
 
   it("Outcome 中 character.die 落地后立即终止，不产生剩余 DomainEvent 或 RNG", () => {
-    const rng = new CountingRng([])
-    const result = resolveLifeEvent(stateWithConstitution(10), branchedEvent([
+    const rng = new StubRng([])
+    const result = resolveLifeEvent(stateWithConstitution(10), testOutcomeEvent("branched", [
       {
         id: "death",
         conditions: [],
@@ -261,21 +225,9 @@ describe("resolveLifeEvent 修为获取倍率（v0.14）", () => {
   it("options.modifiers 注入快照：cultivation.add 按倍率结算（20 × 20000 BPS = 40）", () => {
     const result = resolveLifeEvent(
       stateWithConstitution(10),
-      directEvent([{ type: "cultivation.add", amount: 20 }]),
-      new CountingRng([]),
-      {
-        resources: RESOURCE_CONFIG,
-        modifiers: {
-          cultivationGain: {
-            techniqueId: null,
-            techniqueElement: null,
-            techniqueGrade: null,
-            techniqueSpeedBonusBps: 0,
-            multiplierBps: 20000,
-            speedCapBps: 20000,
-          },
-        },
-      },
+      testEvent("direct", { effects: [{ type: "cultivation.add", amount: 20 }] }),
+      new StubRng([]),
+      { resources: RESOURCE_CONFIG, modifiers: createFlatMultiplierModifiers(20000) },
     )
 
     expect(result.events).toEqual([
@@ -303,8 +255,8 @@ describe("resolveLifeEvent 修为获取倍率（v0.14）", () => {
     }
     const result = resolveLifeEvent(
       state,
-      directEvent([{ type: "cultivation.add", amount: 45 }]),
-      new CountingRng([]),
+      testEvent("direct", { effects: [{ type: "cultivation.add", amount: 45 }] }),
+      new StubRng([]),
       { resources: RESOURCE_CONFIG, modifiers: {} },
     )
 
@@ -326,24 +278,14 @@ describe("resolveLifeEvent 修为获取倍率（v0.14）", () => {
   it("同一事件多个 cultivation.add：每个 Effect 结算一次，事件按顺序携带各自结算事实", () => {
     const result = resolveLifeEvent(
       stateWithConstitution(10),
-      directEvent([
-        { type: "cultivation.add", amount: 10 },
-        { type: "cultivation.add", amount: 5 },
-      ]),
-      new CountingRng([]),
-      {
-        resources: RESOURCE_CONFIG,
-        modifiers: {
-          cultivationGain: {
-            techniqueId: null,
-            techniqueElement: null,
-            techniqueGrade: null,
-            techniqueSpeedBonusBps: 0,
-            multiplierBps: 11320,
-            speedCapBps: 11320,
-          },
-        },
-      },
+      testEvent("direct", {
+        effects: [
+          { type: "cultivation.add", amount: 10 },
+          { type: "cultivation.add", amount: 5 },
+        ],
+      }),
+      new StubRng([]),
+      { resources: RESOURCE_CONFIG, modifiers: createFlatMultiplierModifiers(11320) },
     )
 
     expect(result.events).toEqual([

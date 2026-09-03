@@ -3,26 +3,7 @@ import { evaluateCondition, evaluateConditions } from "./evaluateCondition.ts"
 import { deepFreeze } from "../../testing/deepFreeze.ts"
 import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
 import { createTestGameState } from "../../testing/gameStateFixtures.ts"
-import type { RandomSource } from "../rng/RandomSource.ts"
-
-/** 预置序列 + 消耗计数的桩 RNG：测试不依赖真实 SeededRandom 猜 roll */
-class StubRng implements RandomSource {
-  private index = 0
-  nextCalls = 0
-  constructor(private readonly values: number[]) {}
-  next(): number {
-    this.nextCalls++
-    const value = this.values[this.index]
-    this.index++
-    return value ?? 0
-  }
-  int(min: number, max: number): number {
-    return min + Math.floor(this.next() * (max - min + 1))
-  }
-  chance(probability: number): boolean {
-    return this.next() < probability
-  }
-}
+import { StubRng } from "../../testing/stubRng.ts"
 
 /** 内置 intelligence 的命格工厂 */
 function innateWithIntelligence(intelligence: number) {

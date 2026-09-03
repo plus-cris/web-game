@@ -2,29 +2,10 @@ import { describe, expect, it } from "vitest"
 import { LIFE_EVENT_POOLS } from "./life-events.ts"
 import { isLifeEventEligible, selectOne } from "../systems/life-events/LifeEventScheduler.ts"
 import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPoolDefinition.ts"
-import { createInitialState } from "../engine/GameState.ts"
-import { createTestInnateProfile } from "../testing/characterFixtures.ts"
-import type { RandomSource } from "../engine/rng/RandomSource.ts"
+import { createTestGameState } from "../testing/gameStateFixtures.ts"
+import { StubRng } from "../testing/stubRng.ts"
 import type { LifeEventDefinition } from "../systems/life-events/LifeEventDefinition.ts"
 import { TECHNIQUE_TABLE } from "./techniques.ts"
-import { createTestWorld } from "../testing/worldFixtures.ts"
-
-/** 可计数、可预置序列的桩 RNG */
-class CountingRng implements RandomSource {
-  nextCalls = 0
-  constructor(private readonly values: number[]) {}
-  next(): number {
-    this.nextCalls++
-    const value = this.values.shift()
-    return value ?? 0
-  }
-  int(min: number, max: number): number {
-    return min + Math.floor(this.next() * (max - min + 1))
-  }
-  chance(probability: number): boolean {
-    return this.next() < probability
-  }
-}
 
 function findEvent(poolId: string, eventId: string): LifeEventDefinition {
   const pool = LIFE_EVENT_POOLS.find((candidate) => candidate.id === poolId)
@@ -54,27 +35,21 @@ function outcomesOf(poolId: string, eventId: string) {
   return event.outcomes
 }
 
-/** age 可调、主修功法可控的测试状态（intelligence 由 fixture 默认提供） */
-function stateWith(hasTechnique: boolean, age: number) {
-  const base = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
-  return {
-    ...base,
-    time: { year: age },
+/** age 可调、主修功法与资源可控的测试状态（intelligence 由 fixture 默认提供） */
+function stateWith(
+  hasTechnique: boolean,
+  age: number,
+  resources: Partial<{ 气血: number; 灵石: number; 声望: number }> = {},
+) {
+  return createTestGameState({
+    year: age,
     player: {
-      ...base.player,
-      age,
-      life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null },
-      acquired: hasTechnique
-        ? {
-            ...base.player.acquired,
-            techniques: {
-              knownTechniqueIds: ["厚土培元功"],
-              activeTechniqueId: "厚土培元功",
-            },
-          }
-        : base.player.acquired,
+      resources,
+      techniques: hasTechnique
+        ? { knownTechniqueIds: ["厚土培元功"], activeTechniqueId: "厚土培元功" }
+        : undefined,
     },
-  }
+  })
 }
 
 describe("偶有所悟数据链路（v0.6；v0.15 功法条件化）", () => {
@@ -98,7 +73,7 @@ describe("偶有所悟数据链路（v0.6；v0.15 功法条件化）", () => {
 
   it("年龄条件不满足 ⇒ 智力判定不执行、零 RNG 消耗（真实数据 + selectOne）", () => {
     const pool = LIFE_EVENT_POOLS.find((candidate) => candidate.id === "修炼")
-    const rng = new CountingRng([])
+    const rng = new StubRng([])
     // age=5：age.at_least(10) 先失败，三条事件都不该走到 attribute 判定
     const picked = selectOne(stateWith(true, 5), pool!, new Set(), rng)
     expect(picked).toBeNull()
@@ -107,7 +82,7 @@ describe("偶有所悟数据链路（v0.6；v0.15 功法条件化）", () => {
 
   it("无主修功法 ⇒ 智力判定不执行、零 RNG 消耗", () => {
     const pool = LIFE_EVENT_POOLS.find((candidate) => candidate.id === "修炼")
-    const rng = new CountingRng([])
+    const rng = new StubRng([])
     // age=20 但未获功法：technique.active 失败先短路，attribute 判定不执行
     const picked = selectOne(stateWith(false, 20), pool!, new Set(), rng)
     expect(picked).toBeNull()
@@ -116,7 +91,7 @@ describe("偶有所悟数据链路（v0.6；v0.15 功法条件化）", () => {
 
   it("年龄与功法满足 ⇒ 智力判定恰好一次 + weightedPick 一次（roll=0.5 通过）", () => {
     const pool = LIFE_EVENT_POOLS.find((candidate) => candidate.id === "修炼")
-    const rng = new CountingRng([0.5, 0.0])
+    const rng = new StubRng([0.5, 0.0])
     // fixture intelligence=10，roll=0.5 ⇒ disturbance=0 ⇒ effective 10 >= 10 通过
     const picked = selectOne(stateWith(true, 20), pool!, new Set(), rng)
     expect(picked).toBeDefined()
@@ -291,24 +266,7 @@ describe("v0.7 生产 LifeEvent Outcome 配置", () => {
   })
 })
 
-/** 资源可调的测试状态：在 stateWith 基础上部分覆盖 acquired.resources */
-function stateWithResources(
-  hasTechnique: boolean,
-  age: number,
-  resources: Partial<{ 气血: number; 灵石: number; 声望: number }>,
-) {
-  const base = stateWith(hasTechnique, age)
-  return {
-    ...base,
-    player: {
-      ...base.player,
-      acquired: {
-        ...base.player.acquired,
-        resources: { ...base.player.acquired.resources, ...resources },
-      },
-    },
-  }
-}
+
 
 describe("v0.9 后天资源因果链配置", () => {
   it("静养生息：气血 ≤60 才 eligible，恢复 +15，cooldown 2 / weight 50", () => {
@@ -352,24 +310,24 @@ describe("v0.9 后天资源因果链配置", () => {
   it("resource 条件边界：at_most 在 60 恰好通过、61 不通过；at_least 在 20 恰好通过、19 不通过", () => {
     const rest = findEvent("日常", "静养生息")
     const market = findEvent("日常", "坊市购药")
-    const rng = new CountingRng([])
+    const rng = new StubRng([])
 
     expect(
-      isLifeEventEligible(stateWithResources(false, 20, { 气血: 60 }), rest, rng),
+      isLifeEventEligible(stateWith(false, 20, { 气血: 60 }), rest, rng),
     ).toBe(true)
     expect(
-      isLifeEventEligible(stateWithResources(false, 20, { 气血: 61 }), rest, rng),
+      isLifeEventEligible(stateWith(false, 20, { 气血: 61 }), rest, rng),
     ).toBe(false)
     expect(
       isLifeEventEligible(
-        stateWithResources(true, 20, { 灵石: 20 }),
+        stateWith(true, 20, { 灵石: 20 }),
         market,
         rng,
       ),
     ).toBe(true)
     expect(
       isLifeEventEligible(
-        stateWithResources(true, 20, { 灵石: 19 }),
+        stateWith(true, 20, { 灵石: 19 }),
         market,
         rng,
       ),
@@ -380,10 +338,10 @@ describe("v0.9 后天资源因果链配置", () => {
 
   it("resource 条件资格检查零 RNG：气血充沛时静养生息仍不烧随机数", () => {
     const pool = LIFE_EVENT_POOLS.find((candidate) => candidate.id === "日常")
-    const rng = new CountingRng([])
+    const rng = new StubRng([])
     // 气血 100 / 无功法：静养生息与坊市购药都不可入池，
     // 平淡的一天与杂役磨砺无随机条件 ⇒ selectOne 只消耗 weightedPick 一次
-    const picked = selectOne(stateWithResources(false, 20, { 气血: 100 }), pool!, new Set(), rng)
+    const picked = selectOne(stateWith(false, 20, { 气血: 100 }), pool!, new Set(), rng)
     expect(picked).toBeDefined()
     expect(rng.nextCalls).toBe(1)
   })

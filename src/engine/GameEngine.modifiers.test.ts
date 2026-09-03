@@ -1,61 +1,34 @@
 import { describe, expect, it } from "vitest"
 import { GameEngine } from "./GameEngine.ts"
 import type { CultivationRuntimeOptions } from "./GameEngine.ts"
-import { createInitialState } from "./GameState.ts"
 import { settleCultivationGain } from "./cultivation/settleCultivationGain.ts"
 import type { DomainEvent } from "./DomainEvent.ts"
 import { LIFE_EVENT_POOLS } from "../data/life-events.ts"
 import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPoolDefinition.ts"
 import { CULTIVATION_CONFIG } from "../data/cultivation.ts"
 import { deriveGlobalModifiers } from "../systems/cultivation/globalModifiers.ts"
-import { createTestInnateProfile } from "../testing/characterFixtures.ts"
-import { createNeutralModifiers } from "../testing/modifierFixtures.ts"
-import { createTestWorld } from "../testing/worldFixtures.ts"
-
-function initialState(seed: number) {
-  return createInitialState({
-    world: createTestWorld(),
-    naturalLifespan: 80,
-    seed,
-    innate: createTestInnateProfile(),
-  })
-}
+import { createTestGameState } from "../testing/gameStateFixtures.ts"
+import { createNeutralModifiers, createFlatMultiplierModifiers } from "../testing/modifierFixtures.ts"
+import { testEvent, testPool } from "../testing/lifeEventFixtures.ts"
 
 /** 塞入主修功法的 state 派生基准（v0.15：有功法才走亲和/世界/加成通道） */
 function stateWithTechnique(activeTechniqueId: string) {
-  const base = initialState(11)
-  return {
-    ...base,
+  return createTestGameState({
+    seed: 11,
     player: {
-      ...base.player,
-      acquired: {
-        ...base.player.acquired,
-        techniques: { knownTechniqueIds: [activeTechniqueId], activeTechniqueId },
-      },
+      techniques: { knownTechniqueIds: [activeTechniqueId], activeTechniqueId },
     },
-  }
+  })
 }
 
 /** 注入指定倍率的引擎选项（小上下文单事件池走不到生产内容，直接用生产池） */
 function runtimeWithMultiplier(multiplierBps: number): CultivationRuntimeOptions {
-  return {
-    config: CULTIVATION_CONFIG,
-    modifiers: {
-      cultivationGain: {
-        techniqueId: null,
-        techniqueElement: null,
-        techniqueGrade: null,
-        techniqueSpeedBonusBps: 0,
-        multiplierBps,
-        speedCapBps: multiplierBps,
-      },
-    },
-  }
+  return { config: CULTIVATION_CONFIG, modifiers: createFlatMultiplierModifiers(multiplierBps) }
 }
 
 describe("GameEngine 修为获取倍率（v0.14）", () => {
   it("默认派生生效：无功法段中性 10000，学功法后段按功法派生（土命格 13830）", () => {
-    const engine = new GameEngine(initialState(11), LIFE_EVENT_POOLS)
+    const engine = new GameEngine(createTestGameState({ seed: 11 }), LIFE_EVENT_POOLS)
     const { state, events } = engine.dispatch({ type: "time.advance", amount: 40 })
 
     const learnedAt = events.findIndex((event) => event.type === "technique.learned")
@@ -99,17 +72,11 @@ describe("GameEngine 修为获取倍率（v0.14）", () => {
 
   it("注入倍率 11320：基础 20 的修为事件结算为 23（引擎端到端）", () => {
     const pools: readonly LifeEventPoolDefinition[] = [
-      {
-        id: "传法",
-        order: 10,
-        conditions: [],
-        selection: { draws: 1, triggerChance: 1, replacement: false },
-        events: [
-          { id: "老道传法", conditions: [], weight: 1, effects: [{ type: "cultivation.add", amount: 20 }] },
-        ],
-      },
+      testPool("传法", 10, [
+        testEvent("老道传法", { effects: [{ type: "cultivation.add", amount: 20 }] }),
+      ]),
     ]
-    const engine = new GameEngine(initialState(3), pools, runtimeWithMultiplier(11320))
+    const engine = new GameEngine(createTestGameState({ seed: 3 }), pools, runtimeWithMultiplier(11320))
     const { state, events } = engine.dispatch({ type: "time.advance", amount: 1 })
 
     expect(events).toContainEqual({
@@ -123,7 +90,7 @@ describe("GameEngine 修为获取倍率（v0.14）", () => {
   })
 
   it("所有 cultivation.add 来源均经统一结算入口：生产池 60 年全量事件自洽", () => {
-    const engine = new GameEngine(initialState(77), LIFE_EVENT_POOLS, runtimeWithMultiplier(17800))
+    const engine = new GameEngine(createTestGameState({ seed: 77 }), LIFE_EVENT_POOLS, runtimeWithMultiplier(17800))
     const { events } = engine.dispatch({ type: "time.advance", amount: 60 })
 
     const gained = events.filter(
@@ -151,18 +118,12 @@ describe("GameEngine 修为获取倍率（v0.14）", () => {
 
   it("中性注入（×1）：基础修为原样通过，与倍率机制解耦的既有行为基准", () => {
     const pools: readonly LifeEventPoolDefinition[] = [
-      {
-        id: "传法",
-        order: 10,
-        conditions: [],
-        selection: { draws: 1, triggerChance: 1, replacement: false },
-        events: [
-          { id: "潜心修炼", conditions: [], weight: 1, effects: [{ type: "cultivation.add", amount: 14 }] },
-        ],
-      },
+      testPool("传法", 10, [
+        testEvent("潜心修炼", { effects: [{ type: "cultivation.add", amount: 14 }] }),
+      ]),
     ]
     const engine = new GameEngine(
-      initialState(3),
+      createTestGameState({ seed: 3 }),
       pools,
       {
         config: CULTIVATION_CONFIG,
@@ -175,7 +136,7 @@ describe("GameEngine 修为获取倍率（v0.14）", () => {
   })
 
   it("GameState 不持久化派生倍率：终态序列化不含 multiplier / speedCap 字段", () => {
-    const engine = new GameEngine(initialState(5), LIFE_EVENT_POOLS)
+    const engine = new GameEngine(createTestGameState({ seed: 5 }), LIFE_EVENT_POOLS)
     const { state } = engine.dispatch({ type: "time.advance", amount: 30 })
 
     const serialized = JSON.stringify(state)
@@ -186,7 +147,7 @@ describe("GameEngine 修为获取倍率（v0.14）", () => {
 
   it("同 seed + 同命令序列 ⇒ 修为倍率参与后仍完全确定", () => {
     const run = () =>
-      new GameEngine(initialState(20260902), LIFE_EVENT_POOLS).dispatch({
+      new GameEngine(createTestGameState({ seed: 20260902 }), LIFE_EVENT_POOLS).dispatch({
         type: "time.advance",
         amount: 40,
       })

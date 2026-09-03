@@ -52,9 +52,9 @@ src/
 
 ### 任务：测试精简与 Simulator 验证增强
 
-> 最后更新：2026-09-03 14:15（Asia/Shanghai）
+> 最后更新：2026-09-03 17:30（Asia/Shanghai）
 > 状态：进行中
-> 当前切片：2—测试结构精简
+> 当前切片：2 已完成，待进入 3—Simulator Check
 
 **目标**
 
@@ -89,20 +89,63 @@ src/
 | 顺序 | 切片 | 单一目标 | 状态 | 定向测试 | 提交 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 任务归档与基线 | 归档上一轮状态并建立本轮唯一实时状态源 | 已完成 | `npm run verify`：603 tests | ed91e49 |
-| 2 | 测试结构精简 | 统一 RNG/Life/Event fixtures，收缩历史与重复测试样板 | 进行中 | 受影响模块测试 |  |
+| 2 | 测试结构精简 | 统一 RNG/Life/Event fixtures，收缩历史与重复测试样板 | 已完成 | 见下方切片 2 记录 |  |
 | 3 | Simulator Check | 增加结构化 Check Result、commit/balance 档位和失败退出码 | 待开始 | Simulator core/validation |  |
 | 4 | 统计迁移与复现 | 将慢速统计迁入 Simulator，并提供注册式 scan/trace | 待开始 | 投胎/世界/突破/Simulator |  |
 | 5 | CLI 与最终验收 | 统一模拟入口，执行规模、性能与覆盖复核 | 待开始 | 全量 `npm run verify` |  |
 
+**切片 2 执行记录（2026-09-03）**
+
+- 新增统一 fixture：`src/testing/stubRng.ts`（StubRng：预置序列 + next/int/chance 分计数 + consumed）、`lifeFixtures.ts`（fixedLife）、`lifeEventFixtures.ts`（testEvent / testOutcomeEvent / testOutcome / testPool / triggeredIds）；`modifierFixtures.ts` 扩展 createFlatMultiplierModifiers。四个文件均带自测（共 13 项）。
+- 消除重复：桩 RNG 本地副本 7 → 0；fixedLife 逐字重复定义 4 → 0；triggeredIds 本地实现 4 → 0；事件池/事件构造 helper 4 文件 → 共享；平铺倍率 modifiers 内联 3 处 → 1；`createInitialState({world,80,seed,innate})` 样板 ~24 处 → `createTestGameState`（残留 12 处 = GameState.test.ts 契约本体 10 + resources 配置注入契约 2）。
+- 删除历史迁移重复断言 6 项：domain-mapping 的节点链 / stages / 初始境界 / 初始 resources / 凡人突破（5 项，由 cultivation.test.ts、createNewGame.test.ts、GameState.test.ts、GameEngine.breakthrough.test.ts 覆盖，stages 的 name 字段锁已补入 cultivation.test.ts）+ GameEngine.resources 真气初始化引用隔离（GameState.test.ts 同名覆盖）。
+- 修复弱化断言：GameEngine.endgame 的 TERMINAL_ONLY_POOLS 曾按 "terminal" 过滤（v0.8 中文化后为空数组，零 RNG 断言平凡通过），修正为「终局」并验证行为通过（池条件在 chance roll 前短路）。
+- 保留并说明：BreakthroughSystem.test.ts 的 CountingRng 是包装真实 SeededRandom 的计数装饰器（透传语义，非预置序列），不属于重复；validateLifeEventPools 的 poolWith/branchedEvent 是错误消息固定 ID 锚；reincarnation 两个整数桩语义独立。
+- 规模：测试非空行 8349 → 8062（−287）；git 已跟踪测试文件 −416 净行；测试文件 57 → 61（+4 自测文件）、测试 603 → 610（+13 自测 −6 重复删除）；无生产代码改动、无 skip/any/Math.random/Date.now。
+- 定向测试（逐文件全绿）：weightedPick / attributeCheck / evaluateCondition / TickResolver(28) / LifeEventScheduler(19) / LifeEventResolver(14) / validateLifeEventPools(9) / data-life-events(20) / EffectResolver(10) / GameEngine.resources(13) / GameEngine.modifiers(6) / GameEngine.endgame(14) / GameEngine.test(9) / runLifeSimulation(7) / aggregateCharacterAttributes(18) / createNewGame+FullLifeScenario(25) / domain-mapping(16) / cultivation(4) / src/testing(24)。
+- 验证：`npm run typecheck` Passed；`npm run verify` Passed（61 文件 610 tests + 架构检查 + 双区 diff）。
+- 未提交：改动待主人审核后一并提交（建议提交文件见最终报告）。
+
 **当前下一步**
 
-- 盘点并统一重复 RNG/Life/Event 测试 fixture，随后收缩历史综合测试。
+- 切片 3「Simulator Check」：增加结构化 Check Result、commit/balance 档位与失败退出码（Simulator core/validation）。
 
 ---
 
 ## Latest Development
 
 > 最新任务放在最上方。
+
+### 2026-09-03 - v0.16 筑基境界曲线与资源平衡版本规划
+
+Status: Completed
+
+Changes:
+- 完成 `docs/development/specs/v0.16-realm-expansion.md` 的可执行规划：修正 `requiredExp` 的节点语义，将候选曲线改为炼气大圆满跨境阈值 1600、筑基内部 2200/3500/5500，新顶点保持 `requiredExp: null`，不预置金丹空钩子。
+- 用生产 full-life 场景完成不落盘参数探针：候选境界曲线万局筑基到达率 27.55%；声望 `+12/+3` 候选在 5000 局中将平均值 70.258 降至 53.7452、封顶率 43.42% 降至 15.92%。
+- 调整实施依赖：资源内容先于最终境界曲线定稿，避免同道指点修为产出使已验收曲线失效；定义 4 个独立提交切片、量化门槛、回滚条件与最终验证矩阵。
+
+Contracts:
+- No public contract changes.（本次只修改规划文档）
+- 规划确认 v0.16 预期复用现有 `CultivationConfig` / 突破 Command/Event / `resource.changed` Ownership；若实现需要新 Contract，必须停止切片重新评审。
+
+Tests:
+- 不适用（无生产代码改动）。
+
+Validation:
+- `npm run simulate:balance -- --runs 10000 --seed technique-v015`: Passed（规划基线；finalExp avg 1369.9469、炼气大圆满 64.05%、声望 avg 70.4115）。
+- 生产引擎进程内候选配置探针：Passed（境界 10000 局；声望 5000 局；未修改仓库数据）。
+- `typecheck` / `unit`: Not Run（纯文档规划，无代码路径变化）。
+
+Files:
+- `docs/development/specs/v0.16-realm-expansion.md`
+- `docs/DEVELOPMENT_STATUS.md`
+
+Remaining:
+- 前置任务「测试精简与 Simulator 验证增强」切片 2–5 尚未完成；v0.16 不得提前启动实现。
+
+Notes:
+- 规格中的探针数据仅用于候选值筛选，正式交付必须重新运行固定 seed 验收并以最终配置为准。
 
 ### 2026-09-03 - 文档治理：架构/测试/状态三文档落地与状态源统一
 
@@ -136,23 +179,24 @@ Status: Partial
 
 Changes:
 - 切片 1 已完成：归档上一轮流程优化任务，建立本轮 5 切片状态跟踪（ed91e49）。
-- 切片 2 进行中：统一 RNG / Life / Event 测试 fixture，收缩历史与重复测试样板（状态源已从 current-task.md 迁入本文件 In Progress）。
+- 切片 2 已完成：新增 stubRng / lifeFixtures / lifeEventFixtures 三个统一 fixture + modifierFixtures 扩展（含 13 项自测）；消除桩 RNG×7、fixedLife×4、triggeredIds×4、事件池构造×4 文件、平铺倍率×3 的重复；样板 createInitialState ~24 处收敛到 createTestGameState；删除 6 项历史迁移重复断言（覆盖归属已注明）；修复 endgame "terminal"→「终局」过滤残留导致的弱化断言。详见 In Progress 切片 2 执行记录。
 
 Contracts:
-- No public contract changes.
+- No public contract changes.（仅测试基建；测试跨模块继续只走公开导出，无 deep import）
 
 Tests:
-- 尚未新增 / 修改（切片 2 进行中）。
+- 603 → 610 tests（+13 fixture 自测，−6 重复删除）；测试非空 8349 → 8062 行；无 skip/todo/any/弱化断言。
 
 Validation:
 - `typecheck`: Passed
-- `unit`（npm test，603 tests / 57 文件）: Passed
-- `simulation`（npm run simulate:golden 等）: Not Run（本轮切片 3 起纳入）
+- `unit`（npm test，610 tests / 61 文件）: Passed
+- `simulation`（npm run simulate:golden 等）: Not Run（切片 2 未触碰 RNG 消耗与数值，金标无需重采；切片 3 起纳入）
 - `build`: Not Run（项目无 build script，CLI 用 tsx 直跑）
 - `verify:architecture` / `verify:diff`: Passed（含于 npm run verify）
 
 Remaining:
-- 切片 2–5：测试精简、Simulator Check、统计迁移与复现、CLI 与最终验收。
+- 切片 3 Simulator Check、切片 4 统计迁移与复现、切片 5 CLI 与最终验收。
+- 切片 2 改动未提交，待主人审核（建议信息见交付报告）。
 
 Notes:
 - 沙箱内 tsx IPC 会被系统拒绝，验证命令需在沙箱外执行。
@@ -279,6 +323,6 @@ Event（DomainEvent，14 种）
 ## Next Recommended Tasks
 
 1. 完成当前任务切片 2–5（测试精简 + Simulator Check + 统计迁移 + CLI 验收）。
-2. 内容迭代：复核 v0.15 后资源 / 功法分布平衡（声望偏高项）。
+2. v0.16「筑基境界曲线与资源平衡复核」：可执行规格已备（docs/development/specs/v0.16-realm-expansion.md）；前置任务收口后按 4 个切片启动，资源平衡先于最终曲线定稿。
 3. 存档系统：SaveFile 版本化 + runtime validation + Save/Load 测试。
 4. UI 层启动时先补 verify:architecture 的 ui/ 规则与 E2E 策略（见 TESTING.md 暂缺项）。

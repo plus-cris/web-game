@@ -1,17 +1,11 @@
 import { describe, expect, it } from "vitest"
-import type { DomainEvent } from "../../../engine/DomainEvent.ts"
 import { deepFreeze } from "../../../testing/deepFreeze.ts"
 import { createTestGameState } from "../../../testing/gameStateFixtures.ts"
+import { triggeredIds } from "../../../testing/lifeEventFixtures.ts"
 import { runLifeSimulation } from "./runLifeSimulation.ts"
 
 function initialStateAtAge10(seed: number) {
   return createTestGameState({ seed, year: 10 })
-}
-
-function triggeredEventIds(events: readonly DomainEvent[]): string[] {
-  return events
-    .filter((event) => event.type === "life_event.triggered")
-    .map((event) => (event.type === "life_event.triggered" ? event.eventId : ""))
 }
 
 describe("runLifeSimulation", () => {
@@ -23,7 +17,7 @@ describe("runLifeSimulation", () => {
 
     expect(finalState.player.age).toBe(30)
     expect(finalState.time.year).toBe(30)
-    expect(triggeredEventIds(events).length).toBeGreaterThanOrEqual(20)
+    expect(triggeredIds(events).length).toBeGreaterThanOrEqual(20)
     const total = events
       .filter((event) => event.type === "cultivation.gained")
       .reduce((sum, event) => sum + (event.type === "cultivation.gained" ? event.amount : 0), 0)
@@ -35,7 +29,7 @@ describe("runLifeSimulation", () => {
     const runA = runLifeSimulation({ initialState: initialStateAtAge10(1), seed: 42, years: 30 })
     const runB = runLifeSimulation({ initialState: initialStateAtAge10(1), seed: 42, years: 30 })
 
-    expect(triggeredEventIds(runA.events)).toEqual(triggeredEventIds(runB.events))
+    expect(triggeredIds(runA.events)).toEqual(triggeredIds(runB.events))
     expect(runA.events).toEqual(runB.events)
     expect(runA.finalState).toEqual(runB.finalState)
   })
@@ -82,7 +76,7 @@ describe("runLifeSimulation", () => {
       age: 26,
     })
     expect(events.some((event) => event.type === "command.rejected")).toBe(false)
-    expect(triggeredEventIds(events).filter((id) => id === "寿终正寝")).toHaveLength(1)
+    expect(triggeredIds(events).filter((id) => id === "寿终正寝")).toHaveLength(1)
   })
 
   it("同 seed + 短寿命 ⇒ 相同死亡年份与完整事件流", () => {

@@ -1,26 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { weightedPick } from "./weightedPick.ts"
-import type { RandomSource } from "./RandomSource.ts"
-
-/** 固定序列的桩 RNG，附带消耗计数用于断言随机消耗模式 */
-class StubRng implements RandomSource {
-  constructor(private readonly values: number[]) {}
-  private index = 0
-  next(): number {
-    const value = this.values[this.index]
-    this.index++
-    return value ?? 0
-  }
-  int(min: number, max: number): number {
-    return min + Math.floor(this.next() * (max - min + 1))
-  }
-  chance(probability: number): boolean {
-    return this.next() < probability
-  }
-  get consumed(): number {
-    return this.index
-  }
-}
+import { StubRng } from "../../testing/stubRng.ts"
 
 const items = [
   { id: "A", weight: 80 },

@@ -4,6 +4,7 @@ import { deepFreeze } from "../testing/deepFreeze.ts"
 import { LIFE_EVENT_POOLS } from "../data/life-events.ts"
 import { CULTIVATION_CONFIG } from "../data/cultivation.ts"
 import { createTestGameState } from "../testing/gameStateFixtures.ts"
+import { triggeredIds } from "../testing/lifeEventFixtures.ts"
 import { createNeutralModifiers } from "../testing/modifierFixtures.ts"
 import type { DomainEvent } from "./DomainEvent.ts"
 import type { Effect } from "./effects/Effect.ts"
@@ -25,15 +26,6 @@ function initialStateAtAge10(
     },
     flags,
   })
-}
-
-function triggeredIds(events: readonly DomainEvent[]): string[] {
-  return events
-    .filter(
-      (event): event is Extract<DomainEvent, { type: "life_event.triggered" }> =>
-        event.type === "life_event.triggered",
-    )
-    .map((event) => event.eventId)
 }
 
 /** 按 time.advanced 切分成每个 tick 的事件段 */

@@ -1,5 +1,5 @@
-import type { LifeConfig } from "../systems/life/life.types.ts"
 import { describe, expect, it } from "vitest"
+import { fixedLife } from "../testing/lifeFixtures.ts"
 import { CULTIVATION_CONFIG } from "./cultivation.ts"
 import { LIFE_EVENT_POOLS } from "./life-events.ts"
 import {
@@ -11,26 +11,15 @@ import {
   BRANCH_ELEMENT,
   STEM_ELEMENT,
 } from "./reincarnation.ts"
-import { GameEngine } from "../engine/GameEngine.ts"
-import { createInitialState } from "../engine/GameState.ts"
 import type { DeathCause } from "../engine/GameState.ts"
 import { RESOURCE_CONFIG } from "./resources.ts"
 import { RESOURCE_IDS } from "../engine/resources/resource.types.ts"
 import type { Element } from "../engine/CharacterProfile.ts"
-import { CULTIVATION_CONFIG as PRODUCTION_CULTIVATION } from "./cultivation.ts"
 import { characterGenesisAggregator } from "../simulator/scenarios/character-genesis/CharacterGenesisAggregator.ts"
 import { characterGenesisScenario } from "../simulator/scenarios/character-genesis/CharacterGenesisScenario.ts"
 import { fullLifeAggregator } from "../simulator/scenarios/full-life/FullLifeAggregator.ts"
 import { fullLifeScenario } from "../simulator/scenarios/full-life/FullLifeScenario.ts"
 import { FULL_LIFE_DEATH_CAUSES } from "../simulator/scenarios/full-life/FullLifeTypes.ts"
-import { createTestInnateProfile } from "../testing/characterFixtures.ts"
-import type { MajorBreakthroughStrategy } from "../systems/cultivation/cultivation.types.ts"
-import { createTestWorld } from "../testing/worldFixtures.ts"
-
-/** 锁定寿元的测试 LifeConfig：偏移与体质系数归零，寿元恒等于 n */
-function fixedLife(n: number): LifeConfig {
-  return { baseLifespan: n, randomOffsetMin: 0, randomOffsetMax: 0, constitutionFactor: 0 }
-}
 
 /**
  * 领域值中文化的总验收（v0.8 重构）：
@@ -38,15 +27,6 @@ function fixedLife(n: number): LifeConfig {
  * 直接使用中文，不再维护「英文 ID + 中文显示名」双轨体系。
  * 本文件只断言生产数据表与端到端链路上的领域字符串。
  */
-
-/** 炼气体系全部合法节点 ID（凡人:根基 → 炼气:大圆满） */
-const EXPECTED_NODE_IDS = [
-  "凡人:根基",
-  "炼气:初期",
-  "炼气:中期",
-  "炼气:后期",
-  "炼气:大圆满",
-] as const
 
 /** 生产事件池 → 池 ID（中文） */
 const EXPECTED_POOL_IDS = ["终局", "修炼", "日常", "奇遇"] as const
@@ -90,27 +70,6 @@ describe("五行领域值（中文）", () => {
 })
 
 describe("修炼境界领域值（中文）", () => {
-  it("stages：凡人无 phase，炼气四 phase 为 初期/中期/后期/大圆满", () => {
-    expect(CULTIVATION_CONFIG.stages).toEqual([
-      { id: "凡人", name: "凡人", phases: [] },
-      { id: "炼气", name: "炼气", phases: ["初期", "中期", "后期", "大圆满"] },
-    ])
-  })
-
-  it("节点链：entry 凡人:根基，沿 next 走到 炼气:大圆满 顶点", () => {
-    expect(CULTIVATION_CONFIG.entryNodeId).toBe("凡人:根基")
-    const nodesById = new Map(CULTIVATION_CONFIG.nodes.map((node) => [node.id, node]))
-    const visited: string[] = []
-    let current = nodesById.get(CULTIVATION_CONFIG.entryNodeId)
-    while (current !== undefined && current.next !== null) {
-      visited.push(current.id)
-      current = nodesById.get(current.next)
-    }
-    expect(visited).toEqual(EXPECTED_NODE_IDS.slice(0, -1))
-    expect(current?.id).toBe("炼气:大圆满")
-    expect(current?.next).toBeNull()
-  })
-
   it("节点的 stage / phase 字段与其中文节点 ID 对齐", () => {
     const phasesByStage = new Map(CULTIVATION_CONFIG.stages.map((stage) => [stage.id, stage.phases]))
     for (const node of CULTIVATION_CONFIG.nodes) {
@@ -132,37 +91,6 @@ describe("修炼境界领域值（中文）", () => {
     }
   })
 
-  it("createInitialState 默认从 凡人:根基 起步（stage=凡人, phase=null）", () => {
-    const state = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
-    expect(state.player.cultivation).toEqual({ stage: "凡人", phase: null, exp: 0 })
-  })
-
-  it("凡人突破成功后进入 炼气·初期（stage=炼气, phase=初期）", () => {
-    const base = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 11, innate: createTestInnateProfile() })
-    const alwaysSucceed: MajorBreakthroughStrategy = { decide: () => true }
-    const engine = new GameEngine(
-      {
-        ...base,
-        player: {
-          ...base.player,
-          cultivation: { stage: "凡人", phase: null, exp: 100 },
-        },
-      },
-      [],
-      { config: PRODUCTION_CULTIVATION, strategy: alwaysSucceed },
-    )
-    const { state, events } = engine.dispatch({ type: "cultivation.breakthrough" })
-
-    expect(events).toContainEqual({
-      type: "cultivation.stage_advanced",
-      characterId: "player",
-      fromStage: "凡人",
-      toStage: "炼气",
-      toPhase: "初期",
-      exp: 100,
-    })
-    expect(state.player.cultivation).toEqual({ stage: "炼气", phase: "初期", exp: 100 })
-  })
 })
 
 describe("死因领域值（中文）", () => {
@@ -190,10 +118,6 @@ describe("后天资源领域值（中文，v0.9）", () => {
     expect(RESOURCE_CONFIG["真气"]).toEqual({ initial: 0, min: 0, max: null })
   })
 
-  it("createInitialState 默认落表：acquired.resources 与配置初值一致", () => {
-    const state = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
-    expect(state.player.acquired.resources).toEqual({ 气血: 100, 灵石: 0, 声望: 0, 真气: 0 })
-  })
 })
 
 describe("人生事件领域值（中文）", () => {

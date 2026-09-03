@@ -1,25 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { evaluateAttributeCheck } from "./attributeCheck.ts"
-import type { RandomSource } from "../rng/RandomSource.ts"
-
-/** 预置序列 + 消耗计数的桩 RNG */
-class StubRng implements RandomSource {
-  private index = 0
-  nextCalls = 0
-  constructor(private readonly values: number[]) {}
-  next(): number {
-    this.nextCalls++
-    const value = this.values[this.index]
-    this.index++
-    return value ?? 0
-  }
-  int(min: number, max: number): number {
-    return min + Math.floor(this.next() * (max - min + 1))
-  }
-  chance(probability: number): boolean {
-    return this.next() < probability
-  }
-}
+import { StubRng } from "../../testing/stubRng.ts"
 
 function check(
   rawValue: number,

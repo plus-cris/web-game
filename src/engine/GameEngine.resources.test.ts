@@ -1,4 +1,3 @@
-import type { LifeConfig } from "../systems/life/life.types.ts"
 import { describe, expect, it } from "vitest"
 import { GameEngine } from "./GameEngine.ts"
 import { createInitialState } from "./GameState.ts"
@@ -6,8 +5,11 @@ import { createNewGame } from "../systems/genesis/createNewGame.ts"
 import { runLifeSimulation } from "../simulator/scenarios/life/runLifeSimulation.ts"
 import { runFullLifeSimulation } from "../simulator/cli.ts"
 import { NO_TECHNIQUE_KEY } from "../simulator/scenarios/full-life/FullLifeTypes.ts"
+import { createTestGameState } from "../testing/gameStateFixtures.ts"
 import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import { createNeutralModifiers } from "../testing/modifierFixtures.ts"
+import { fixedLife } from "../testing/lifeFixtures.ts"
+import { testEvent, testPool } from "../testing/lifeEventFixtures.ts"
 import { CULTIVATION_CONFIG } from "../data/cultivation.ts"
 import { ELEMENTS } from "../data/reincarnation.ts"
 import { TECHNIQUE_TABLE } from "../data/techniques.ts"
@@ -15,31 +17,6 @@ import type { ResourcesConfig } from "./resources/resource.types.ts"
 import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPoolDefinition.ts"
 import type { DomainEvent } from "./DomainEvent.ts"
 import { createTestWorld } from "../testing/worldFixtures.ts"
-
-/** 锁定寿元的测试 LifeConfig：偏移与体质系数归零，寿元恒等于 n */
-function fixedLife(n: number): LifeConfig {
-  return { baseLifespan: n, randomOffsetMin: 0, randomOffsetMax: 0, constitutionFactor: 0 }
-}
-
-/** 单事件池：每年必触发（chance 1 + 单候选抽取） */
-function singleEventPool(poolId: string, order: number, event: {
-  id: string
-  conditions?: never
-  weight: number
-  effects: DomainEventEffectShorthand
-}): LifeEventPoolDefinition {
-  return {
-    id: poolId,
-    order,
-    conditions: [],
-    selection: { draws: 1, triggerChance: 1, replacement: false },
-    events: [
-      { id: event.id, conditions: [], weight: event.weight, effects: event.effects },
-    ],
-  } as LifeEventPoolDefinition
-}
-
-type DomainEventEffectShorthand = ReadonlyArray<{ type: "resource.change"; resource: "气血" | "灵石" | "声望" | "真气"; amount: number } | { type: "cultivation.add"; amount: number }>
 
 describe("GameEngine 资源注入（v0.9）", () => {
   it("非法资源配置 ⇒ 构造期抛错", () => {
@@ -51,18 +28,16 @@ describe("GameEngine 资源注入（v0.9）", () => {
     }
     expect(
       () =>
-        new GameEngine(createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }), [], undefined, bad),
+        new GameEngine(createTestGameState(), [], undefined, bad),
     ).toThrow(/资源配置非法/)
   })
 
   it("截断边界随引擎注入的配置走（运行时注入契约，resolver 不硬编码）", () => {
     // 同一池（每年 气血 +50）、同 seed；只有注入配置不同
     const pools: readonly LifeEventPoolDefinition[] = [
-      singleEventPool("养气", 10, {
-        id: "吐纳",
-        weight: 1,
-        effects: [{ type: "resource.change", resource: "气血", amount: 50 }],
-      }),
+      testPool("养气", 10, [
+        testEvent("吐纳", { effects: [{ type: "resource.change", resource: "气血", amount: 50 }] }),
+      ]),
     ]
     const wide: ResourcesConfig = {
       气血: { initial: 90, min: 0, max: 200 },
@@ -84,8 +59,7 @@ describe("GameEngine 资源注入（v0.9）", () => {
     const wideRun = runWith(wide)
     // 生产表 max=100：90 + 50 截断为 100
     const defaultRun = (() => {
-      const state = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 7, innate: createTestInnateProfile() })
-      state.player.acquired.resources["气血"] = 90
+      const state = createTestGameState({ seed: 7, player: { resources: { 气血: 90 } } })
       const engine = new GameEngine(state, pools)
       return engine.dispatch({ type: "time.advance", amount: 1 })
     })()
@@ -189,7 +163,7 @@ describe("自动因果链行为（自定义最小池，v0.9）", () => {
 
   function causalPools(threshold: number): LifeEventPoolDefinition[] {
     return [
-      singleEventPool("打工", 10, { id: "杂役", weight: 1, effects: [WORK] }),
+      testPool("打工", 10, [testEvent("杂役", { effects: [WORK] })]),
       {
         id: "消费",
         order: 20,
@@ -214,7 +188,7 @@ describe("自动因果链行为（自定义最小池，v0.9）", () => {
   function runCausalLife(pools: readonly LifeEventPoolDefinition[], years: number) {
     // v0.14：中性 ×1 修正——本组用例聚焦资源因果链，修为保持基础值口径
     const engine = new GameEngine(
-      createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 42, innate: createTestInnateProfile() }),
+      createTestGameState({ seed: 42 }),
       pools,
       {
         config: CULTIVATION_CONFIG,
@@ -278,11 +252,9 @@ describe("自动因果链行为（自定义最小池，v0.9）", () => {
 
   it("气血低门槛静养链：耗损 → 自动恢复（at_most 门控 + cooldown）", () => {
     const pools: LifeEventPoolDefinition[] = [
-      singleEventPool("劳作", 10, {
-        id: "重役",
-        weight: 1,
-        effects: [{ type: "resource.change", resource: "气血", amount: -12 }],
-      }),
+      testPool("劳作", 10, [
+        testEvent("重役", { effects: [{ type: "resource.change", resource: "气血", amount: -12 }] }),
+      ]),
       {
         id: "休养",
         order: 20,
@@ -300,7 +272,7 @@ describe("自动因果链行为（自定义最小池，v0.9）", () => {
       },
     ]
     const engine = new GameEngine(
-      createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 42, innate: createTestInnateProfile() }),
+      createTestGameState({ seed: 42 }),
       pools,
     )
     const { state, events } = engine.dispatch({ type: "time.advance", amount: 10 })
@@ -333,21 +305,12 @@ describe("自动因果链行为（自定义最小池，v0.9）", () => {
 
 describe("真气资源（v0.11）", () => {
   const qiPools: readonly LifeEventPoolDefinition[] = [
-    singleEventPool("吐纳", 10, {
-      id: "炼气吐纳",
-      weight: 1,
-      effects: [{ type: "resource.change", resource: "真气", amount: 30 }],
-    }),
+    testPool("吐纳", 10, [
+      testEvent("炼气吐纳", { effects: [{ type: "resource.change", resource: "真气", amount: 30 }] }),
+    ]),
   ]
 
-  it("正确初始化：默认生产表初值 0，且两次开局资源对象互不共享引用", () => {
-    const a = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
-    const b = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
-
-    expect(a.player.acquired.resources["真气"]).toBe(0)
-    a.player.acquired.resources["真气"] = 99
-    expect(b.player.acquired.resources["真气"]).toBe(0)
-  })
+  // 「默认初值 0（含真气）+ 两次创建引用不共享」由 GameState.test.ts 锁定，此处不再重复。
 
   it("变化走 resource.changed 全链：注入 max=50 截断，事件流记录 requested ≠ applied", () => {
     const resources: ResourcesConfig = {
@@ -380,13 +343,11 @@ describe("真气资源（v0.11）", () => {
 
   it("生产表下扣减到负 ⇒ 截断到 min=0（下限截断与 JSON 可序列化）", () => {
     const engine = new GameEngine(
-      createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 7, innate: createTestInnateProfile() }),
+      createTestGameState({ seed: 7 }),
       [
-        singleEventPool("耗损", 10, {
-          id: "真气耗损",
-          weight: 1,
-          effects: [{ type: "resource.change", resource: "真气", amount: -8 }],
-        }),
+        testPool("耗损", 10, [
+          testEvent("真气耗损", { effects: [{ type: "resource.change", resource: "真气", amount: -8 }] }),
+        ]),
       ],
     )
 

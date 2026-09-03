@@ -1,20 +1,13 @@
 import { describe, expect, it } from "vitest"
 import { LIFE_EVENT_POOLS } from "../../data/life-events.ts"
-import { createInitialState } from "../../engine/GameState.ts"
 import { GameEngine } from "../../engine/GameEngine.ts"
-import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
+import { createTestGameState } from "../../testing/gameStateFixtures.ts"
+import { testOutcome } from "../../testing/lifeEventFixtures.ts"
 import type { LifeEventDefinition, LifeEventOutcome } from "./LifeEventDefinition.ts"
 import type { LifeEventPoolDefinition } from "./LifeEventPoolDefinition.ts"
 import { validateLifeEventPools } from "./validateLifeEventPools.ts"
-import { createTestWorld } from "../../testing/worldFixtures.ts"
 
-function outcome(
-  id: string,
-  conditions: LifeEventOutcome["conditions"],
-): LifeEventOutcome {
-  return { id, conditions, effects: [] }
-}
-
+/** 校验器错误消息的固定锚：事件落在 id=test_pool / order=1 的单事件池 */
 function poolWith(event: LifeEventDefinition): readonly LifeEventPoolDefinition[] {
   return [{
     id: "test_pool",
@@ -25,6 +18,7 @@ function poolWith(event: LifeEventDefinition): readonly LifeEventPoolDefinition[
   }]
 }
 
+/** 同上：id=test_event 固定，错误消息断言依赖该 ID */
 function branchedEvent(outcomes: readonly LifeEventOutcome[]): LifeEventDefinition {
   return { id: "test_event", conditions: [], weight: 1, outcomes }
 }
@@ -38,8 +32,8 @@ describe("validateLifeEventPools", () => {
       effects: [],
     }))).toEqual([])
     expect(validateLifeEventPools(poolWith(branchedEvent([
-      outcome("qualified", [{ type: "age.at_least", value: 10 }]),
-      outcome("fallback", []),
+      testOutcome("qualified", [{ type: "age.at_least", value: 10 }]),
+      testOutcome("fallback", []),
     ])))).toEqual([])
     expect(validateLifeEventPools(LIFE_EVENT_POOLS)).toEqual([])
   })
@@ -53,8 +47,8 @@ describe("validateLifeEventPools", () => {
 
   it("Outcome ID 在所属 LifeEvent 内必须唯一", () => {
     expect(validateLifeEventPools(poolWith(branchedEvent([
-      outcome("same", [{ type: "age.at_least", value: 10 }]),
-      outcome("same", []),
+      testOutcome("same", [{ type: "age.at_least", value: 10 }]),
+      testOutcome("same", []),
     ])))).toEqual([
       'pool "test_pool" event "test_event": Outcome ID "same" 重复',
     ])
@@ -62,15 +56,15 @@ describe("validateLifeEventPools", () => {
 
   it("必须恰好有一个 conditions: [] fallback", () => {
     expect(validateLifeEventPools(poolWith(branchedEvent([
-      outcome("first", [{ type: "age.at_least", value: 10 }]),
-      outcome("second", [{ type: "age.at_least", value: 20 }]),
+      testOutcome("first", [{ type: "age.at_least", value: 10 }]),
+      testOutcome("second", [{ type: "age.at_least", value: 20 }]),
     ])))).toEqual([
       'pool "test_pool" event "test_event": 必须且只能有一个无条件 fallback，实际 0 个',
     ])
 
     expect(validateLifeEventPools(poolWith(branchedEvent([
-      outcome("first", []),
-      outcome("second", []),
+      testOutcome("first", []),
+      testOutcome("second", []),
     ])))).toEqual([
       'pool "test_pool" event "test_event": 非 fallback Outcome "first" 的 conditions 不得为空',
       'pool "test_pool" event "test_event": 必须且只能有一个无条件 fallback，实际 2 个',
@@ -79,8 +73,8 @@ describe("validateLifeEventPools", () => {
 
   it("唯一 fallback 必须位于 outcomes 最后一项", () => {
     expect(validateLifeEventPools(poolWith(branchedEvent([
-      outcome("fallback", []),
-      outcome("qualified", [{ type: "age.at_least", value: 10 }]),
+      testOutcome("fallback", []),
+      testOutcome("qualified", [{ type: "age.at_least", value: 10 }]),
     ])))).toEqual([
       'pool "test_pool" event "test_event": 非 fallback Outcome "fallback" 的 conditions 不得为空',
       'pool "test_pool" event "test_event": fallback "fallback" 必须位于 outcomes 最后一项',
@@ -89,8 +83,8 @@ describe("validateLifeEventPools", () => {
 
   it("错误按 pool/event/outcome 声明顺序稳定汇总", () => {
     const pools = poolWith(branchedEvent([
-      outcome("duplicate", []),
-      outcome("duplicate", []),
+      testOutcome("duplicate", []),
+      testOutcome("duplicate", []),
     ]))
     expect(validateLifeEventPools(pools)).toEqual([
       'pool "test_pool" event "test_event": Outcome ID "duplicate" 重复',
@@ -103,10 +97,10 @@ describe("validateLifeEventPools", () => {
 describe("GameEngine 内容构造期校验", () => {
   it("非法 LifeEvent Pools 在构造时抛出包含全部错误的 RangeError", () => {
     const pools = poolWith(branchedEvent([
-      outcome("duplicate", []),
-      outcome("duplicate", []),
+      testOutcome("duplicate", []),
+      testOutcome("duplicate", []),
     ]))
-    const initial = createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() })
+    const initial = createTestGameState()
 
     expect(() => new GameEngine(initial, pools)).toThrowError(new RangeError(
       '人生事件配置非法：pool "test_pool" event "test_event": Outcome ID "duplicate" 重复；' +

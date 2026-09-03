@@ -1,15 +1,13 @@
 import { describe, expect, it } from "vitest"
 import { GameEngine } from "./GameEngine.ts"
-import { createInitialState } from "./GameState.ts"
 import type { GameState } from "./GameState.ts"
-import type { DomainEvent } from "./DomainEvent.ts"
 import { SeededRandom } from "./rng/SeededRandom.ts"
 import { LIFE_EVENT_POOLS } from "../data/life-events.ts"
 import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPoolDefinition.ts"
 import type { CultivationConfig } from "../systems/cultivation/cultivation.types.ts"
 import { deepFreeze } from "../testing/deepFreeze.ts"
-import { createTestInnateProfile } from "../testing/characterFixtures.ts"
-import { createTestWorld } from "../testing/worldFixtures.ts"
+import { createTestGameState } from "../testing/gameStateFixtures.ts"
+import { triggeredIds } from "../testing/lifeEventFixtures.ts"
 
 /**
  * v0.5 寿终事件链的引擎级验收：
@@ -22,17 +20,19 @@ import { createTestWorld } from "../testing/worldFixtures.ts"
  */
 
 function stateAtAge(seed: number, age: number, naturalLifespan: number): GameState {
-  const base = createInitialState({ world: createTestWorld(), seed, innate: createTestInnateProfile(), naturalLifespan })
-  return {
-    ...base,
-    time: { year: age },
-    player: { ...base.player, age },
-  }
+  return createTestGameState({
+    seed,
+    year: age,
+    player: { life: { naturalLifespan } },
+  })
 }
 
-/** 与生产 terminal 池同构的隔离池：用于零干扰的 RNG 消耗断言 */
+/**
+ * 生产 终局 池的隔离切片（v0.8 中文化后 id 为「终局」；历史上曾按
+ * "terminal" 过滤得到空数组，令首条零 RNG 断言退化为平凡通过——已修复）。
+ */
 const TERMINAL_ONLY_POOLS: readonly LifeEventPoolDefinition[] = LIFE_EVENT_POOLS.filter(
-  (pool) => pool.id === "terminal",
+  (pool) => pool.id === "终局",
 )
 
 /** 探针：从同一状态起跑 N 次 next() 后的 RNG 状态 */
@@ -42,15 +42,6 @@ function rngAfterNexts(before: number, count: number): number {
     probe.next()
   }
   return probe.getState()
-}
-
-function triggeredIds(events: readonly DomainEvent[]): string[] {
-  return events
-    .filter(
-      (event): event is Extract<DomainEvent, { type: "life_event.triggered" }> =>
-        event.type === "life_event.triggered",
-    )
-    .map((event) => event.eventId)
 }
 
 describe("GameEngine 寿终事件链", () => {

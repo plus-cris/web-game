@@ -9,3 +9,21 @@ import { NEUTRAL_CULTIVATION_GAIN } from "../systems/cultivation/globalModifiers
 export function createNeutralModifiers(): GlobalModifiers {
   return { cultivationGain: { ...NEUTRAL_CULTIVATION_GAIN } }
 }
+
+/**
+ * 平铺倍率修正 fixture（测试结构精简切片 2 统一）：无功法来源、
+ * speedCapBps = multiplierBps（倍率自身即上限，不做截断），
+ * 用于倍率结算边界的翻译 / 注入测试（EffectResolver / GameEngine.modifiers）。
+ */
+export function createFlatMultiplierModifiers(multiplierBps: number): GlobalModifiers {
+  return {
+    cultivationGain: {
+      techniqueId: null,
+      techniqueElement: null,
+      techniqueGrade: null,
+      techniqueSpeedBonusBps: 0,
+      multiplierBps,
+      speedCapBps: multiplierBps,
+    },
+  }
+}
