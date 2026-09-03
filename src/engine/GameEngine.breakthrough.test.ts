@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest"
 import { GameEngine } from "./GameEngine.ts"
-import { createInitialState } from "./GameState.ts"
 import type { GameState } from "./GameState.ts"
 import { SeededRandom } from "./rng/SeededRandom.ts"
 import { deepFreeze } from "../testing/deepFreeze.ts"
-import { createTestInnateProfile } from "../testing/characterFixtures.ts"
+import { createTestGameState } from "../testing/gameStateFixtures.ts"
 import type { CultivationConfig } from "../systems/cultivation/cultivation.types.ts"
-import { createTestWorld } from "../testing/worldFixtures.ts"
 
 /**
  * 测试专用双境界配置：凡人（无 phase）→ 炼气（四 phase）。
@@ -58,17 +56,13 @@ function stateAtCultivation(
   phase: string | null,
   exp: number,
 ): GameState {
-  return {
-    ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
+  return createTestGameState({
+    seed,
     player: {
-      id: "player",
       age: 20,
-      innate: createTestInnateProfile(),
-      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: { knownTechniqueIds: [], activeTechniqueId: null } },
       cultivation: { stage, phase, exp },
-      life: { status: "alive", naturalLifespan: 80, lifespanLimit: 80, death: null },
     },
-  }
+  })
 }
 
 function engineAt(state: GameState, config: CultivationConfig = TWO_STAGE_CONFIG): GameEngine {

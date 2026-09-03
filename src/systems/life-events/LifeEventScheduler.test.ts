@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest"
 import { selectOne, isLifeEventEligible } from "./LifeEventScheduler.ts"
 import type { LifeEventDefinition } from "./LifeEventDefinition.ts"
 import type { LifeEventPoolDefinition } from "./LifeEventPoolDefinition.ts"
-import { createInitialState } from "../../engine/GameState.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import { deepFreeze } from "../../testing/deepFreeze.ts"
-import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
-import { createTestWorld } from "../../testing/worldFixtures.ts"
+import { createTestGameState } from "../../testing/gameStateFixtures.ts"
 
 /** 固定序列的桩 RNG，附带消耗计数用于断言随机消耗模式 */
 class StubRng implements RandomSource {
@@ -29,18 +27,7 @@ class StubRng implements RandomSource {
 }
 
 function stateAtAge(age: number) {
-  return {
-    ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
-    time: { year: age },
-    player: {
-      id: "player",
-      age,
-      innate: createTestInnateProfile(),
-      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: { knownTechniqueIds: [], activeTechniqueId: null } },
-      cultivation: { stage: "凡人", phase: null, exp: 0 },
-      life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null },
-    },
-  }
+  return createTestGameState({ year: age })
 }
 
 const pool: LifeEventPoolDefinition = {
@@ -125,11 +112,11 @@ describe("selectOne", () => {
   })
 
   it("不修改传入的 GameState 与 Pool（冻结入参，含 history / flags 读取路径）", () => {
-    const frozenState = deepFreeze({
-      ...stateAtAge(10),
+    const frozenState = deepFreeze(createTestGameState({
+      year: 10,
       eventHistory: { occurrences: { 潜心修炼: { count: 1, lastTriggeredAt: 8 } } },
       flags: { lucky: true },
-    })
+    }))
     const frozenPool = deepFreeze(pool)
     expect(() => selectOne(frozenState, frozenPool, new Set(), new StubRng([0.5]))).not.toThrow()
     expect(frozenState.player.age).toBe(10)
@@ -143,19 +130,11 @@ describe("isLifeEventEligible（maxOccurrences / cooldown）", () => {
     year: number,
     occurrences: Record<string, { count: number; lastTriggeredAt: number }>,
   ) {
-    return {
-      ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
-      time: { year },
-      player: {
-        id: "player",
-        age: 20,
-        innate: createTestInnateProfile(),
-        acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: { knownTechniqueIds: [], activeTechniqueId: null } },
-        cultivation: { stage: "凡人", phase: null, exp: 0 },
-        life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null },
-      },
+    return createTestGameState({
+      year,
+      player: { age: 20 },
       eventHistory: { occurrences },
-    }
+    })
   }
 
   it("Test 2：maxOccurrences=1 ⇒ 触发一次后永久退出候选池", () => {
@@ -242,19 +221,11 @@ describe("Scheduler 层 RNG 消耗契约（v0.6）", () => {
     year: number,
     occurrences: Record<string, { count: number; lastTriggeredAt: number }>,
   ) {
-    return {
-      ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
-      time: { year },
-      player: {
-        id: "player",
-        age: 20,
-        innate: createTestInnateProfile(),
-        acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: { knownTechniqueIds: [], activeTechniqueId: null } },
-        cultivation: { stage: "凡人", phase: null, exp: 0 },
-        life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null },
-      },
+    return createTestGameState({
+      year,
+      player: { age: 20 },
       eventHistory: { occurrences },
-    }
+    })
   }
 
   it("weight <= 0：不执行随机条件，不消耗 RNG（即使排最前）", () => {

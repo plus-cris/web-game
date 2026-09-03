@@ -5,14 +5,12 @@ import type {
   DirectLifeEventDefinition,
   LifeEventDefinition,
 } from "./LifeEventDefinition.ts"
-import { createInitialState } from "../../engine/GameState.ts"
 import type { GameState } from "../../engine/GameState.ts"
 import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import type { DomainEvent } from "../../engine/DomainEvent.ts"
 import { deepFreeze } from "../../testing/deepFreeze.ts"
-import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
-import { createTestWorld } from "../../testing/worldFixtures.ts"
+import { createTestGameState } from "../../testing/gameStateFixtures.ts"
 
 /** 固定序列的桩 RNG，附带消耗计数用于断言随机消耗模式 */
 class StubRng implements RandomSource {
@@ -35,19 +33,8 @@ class StubRng implements RandomSource {
 }
 
 function stateAt(age: number, exp = 0): GameState {
-  return {
-    ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed: 1, innate: createTestInnateProfile() }),
-    time: { year: age },
-    player: {
-      id: "player",
-      age,
-      innate: createTestInnateProfile(),
-      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: { knownTechniqueIds: [], activeTechniqueId: null } },
-      cultivation: { stage: "凡人", phase: null, exp },
-      // 80 岁：普通 tick 用例不触发终局（终局用例单独构造小寿命）
-      life: { status: "alive", naturalLifespan: 80, lifespanLimit: 80, death: null },
-    },
-  }
+  // 80 岁：普通 tick 用例不触发终局（终局用例单独构造小寿命）
+  return createTestGameState({ year: age, player: { cultivation: { exp } } })
 }
 
 function event(
@@ -408,12 +395,10 @@ describe("resolveTick 终局中断（v0.5 character.died）", () => {
   }
 
   function stateAtLife(age: number, lifespan: number): GameState {
-    const base = createInitialState({ world: createTestWorld(), seed: 1, innate: createTestInnateProfile(), naturalLifespan: lifespan })
-    return {
-      ...base,
-      time: { year: age },
-      player: { ...base.player, age },
-    }
+    return createTestGameState({
+      year: age,
+      player: { life: { naturalLifespan: lifespan, lifespanLimit: lifespan } },
+    })
   }
 
   it("寿尽 tick：事件流严格为 triggered → character.died，terminated=true，state 落地死亡", () => {

@@ -1,24 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { createInitialState } from "../../../engine/GameState.ts"
 import type { DomainEvent } from "../../../engine/DomainEvent.ts"
 import { deepFreeze } from "../../../testing/deepFreeze.ts"
-import { createTestInnateProfile } from "../../../testing/characterFixtures.ts"
+import { createTestGameState } from "../../../testing/gameStateFixtures.ts"
 import { runLifeSimulation } from "./runLifeSimulation.ts"
-import { createTestWorld } from "../../../testing/worldFixtures.ts"
 
 function initialStateAtAge10(seed: number) {
-  return {
-    ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
-    time: { year: 10 },
-    player: {
-      id: "player",
-      age: 10,
-      innate: createTestInnateProfile(),
-      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: { knownTechniqueIds: [], activeTechniqueId: null } },
-      cultivation: { stage: "凡人", phase: null, exp: 0 },
-      life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null },
-    },
-  }
+  return createTestGameState({ seed, year: 10 })
 }
 
 function triggeredEventIds(events: readonly DomainEvent[]): string[] {
@@ -76,12 +63,11 @@ describe("runLifeSimulation", () => {
   })
 
   it("寿终年份立即停止：finalState 停在死亡年，事件流终于 character.died，无重复 GAME_ALREADY_ENDED", () => {
-    const base = createInitialState({ world: createTestWorld(), seed: 9, innate: createTestInnateProfile(), naturalLifespan: 26 })
-    const initialState = {
-      ...base,
-      time: { year: 10 },
-      player: { ...base.player, age: 10 },
-    }
+    const initialState = createTestGameState({
+      seed: 9,
+      year: 10,
+      player: { life: { naturalLifespan: 26, lifespanLimit: 26 } },
+    })
 
     const { finalState, events } = runLifeSimulation({ initialState, years: 50 })
 
@@ -100,10 +86,12 @@ describe("runLifeSimulation", () => {
   })
 
   it("同 seed + 短寿命 ⇒ 相同死亡年份与完整事件流", () => {
-    const makeInitial = () => {
-      const base = createInitialState({ world: createTestWorld(), seed: 5, innate: createTestInnateProfile(), naturalLifespan: 15 })
-      return { ...base, time: { year: 10 }, player: { ...base.player, age: 10 } }
-    }
+    const makeInitial = () =>
+      createTestGameState({
+        seed: 5,
+        year: 10,
+        player: { life: { naturalLifespan: 15, lifespanLimit: 15 } },
+      })
     const runA = runLifeSimulation({ initialState: makeInitial(), years: 30 })
     const runB = runLifeSimulation({ initialState: makeInitial(), years: 30 })
 
@@ -112,4 +100,3 @@ describe("runLifeSimulation", () => {
     expect(runA.finalState.player.life.death?.age).toBe(15)
   })
 })
-

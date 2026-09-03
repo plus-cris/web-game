@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { planBreakthrough, findNodeByState } from "./BreakthroughSystem.ts"
 import { probabilityMajorBreakthrough } from "./BreakthroughSystem.ts"
-import { createInitialState } from "../../engine/GameState.ts"
 import type { GameState } from "../../engine/GameState.ts"
 import type { CultivationConfig } from "./cultivation.types.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
-import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
-import { createTestWorld } from "../../testing/worldFixtures.ts"
+import { createTestGameState } from "../../testing/gameStateFixtures.ts"
 
 const CONFIG = {
   stages: [
@@ -30,17 +28,13 @@ const CONFIG = {
 } satisfies CultivationConfig
 
 function stateAt(stage: string, phase: string | null, exp: number, seed = 1): GameState {
-  return {
-    ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
+  return createTestGameState({
+    seed,
     player: {
-      id: "player",
       age: 20,
-      innate: createTestInnateProfile(),
-      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: { knownTechniqueIds: [], activeTechniqueId: null } },
       cultivation: { stage, phase, exp },
-      life: { status: "alive", naturalLifespan: 80, lifespanLimit: 80, death: null },
     },
-  }
+  })
 }
 
 /** 计数 next() 调用次数的探针，验证 RNG 消耗语义 */

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { TECHNIQUE_TABLE } from "../../data/techniques.ts"
 import type { Element } from "../../engine/CharacterProfile.ts"
-import { createInitialState } from "../../engine/GameState.ts"
 import type { GameState } from "../../engine/GameState.ts"
 import type { TechniqueTableConfig } from "../../engine/techniques/technique.types.ts"
 import type { WorldState } from "../../engine/world/world.types.ts"
 import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
+import { createTestGameState } from "../../testing/gameStateFixtures.ts"
 import { createTestWorld } from "../../testing/worldFixtures.ts"
 import { deepFreeze } from "../../testing/deepFreeze.ts"
 import { calculatePracticeEfficiency } from "./practiceEfficiency.ts"
@@ -15,11 +15,9 @@ function stateWith(overrides: { mainRootElement?: Element; world?: WorldState } 
   const innate = createTestInnateProfile(
     overrides.mainRootElement === undefined ? {} : { mainRootElement: overrides.mainRootElement },
   )
-  return createInitialState({
+  return createTestGameState({
     world: overrides.world ?? createTestWorld(),
-    naturalLifespan: 80,
-    seed: 1,
-    innate,
+    player: { innate },
   })
 }
 
@@ -28,17 +26,16 @@ function stateWithActiveTechnique(
   activeTechniqueId: string,
   overrides: { mainRootElement?: Element; world?: WorldState } = {},
 ): GameState {
-  const state = stateWith(overrides)
-  return {
-    ...state,
+  const innate = createTestInnateProfile(
+    overrides.mainRootElement === undefined ? {} : { mainRootElement: overrides.mainRootElement },
+  )
+  return createTestGameState({
+    world: overrides.world ?? createTestWorld(),
     player: {
-      ...state.player,
-      acquired: {
-        ...state.player.acquired,
-        techniques: { knownTechniqueIds: [activeTechniqueId], activeTechniqueId },
-      },
+      innate,
+      techniques: { knownTechniqueIds: [activeTechniqueId], activeTechniqueId },
     },
-  }
+  })
 }
 
 describe("deriveGlobalModifiers（v0.15 全局修正派生）", () => {

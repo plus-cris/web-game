@@ -1,36 +1,30 @@
 import { describe, expect, it } from "vitest"
 import { GameEngine } from "./GameEngine.ts"
-import { createInitialState } from "./GameState.ts"
 import { deepFreeze } from "../testing/deepFreeze.ts"
-import { createTestInnateProfile } from "../testing/characterFixtures.ts"
 import { LIFE_EVENT_POOLS } from "../data/life-events.ts"
 import { CULTIVATION_CONFIG } from "../data/cultivation.ts"
+import { createTestGameState } from "../testing/gameStateFixtures.ts"
 import { createNeutralModifiers } from "../testing/modifierFixtures.ts"
 import type { DomainEvent } from "./DomainEvent.ts"
 import type { Effect } from "./effects/Effect.ts"
 import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPoolDefinition.ts"
-import { createTestWorld } from "../testing/worldFixtures.ts"
 
 function initialStateAtAge10(
   seed: number,
   flags: Record<string, boolean> = {},
   hasTechnique = false,
 ) {
-  return {
-    ...createInitialState({ world: createTestWorld(), naturalLifespan: 80, seed, innate: createTestInnateProfile() }),
-    time: { year: 10 },
+  return createTestGameState({
+    seed,
+    year: 10,
     player: {
-      id: "player",
-      age: 10,
-      innate: createTestInnateProfile(),
       // hasTechnique：预置厚土培元功为主修（v0.15 起功法状态是解锁真相源，flag 不再复用）
-      acquired: { resources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }, techniques: hasTechnique ? { knownTechniqueIds: ["厚土培元功"], activeTechniqueId: "厚土培元功" } : { knownTechniqueIds: [], activeTechniqueId: null } },
-      cultivation: { stage: "凡人", phase: null, exp: 0 },
-      // 默认内容表 lifespan 80：普通用例不触发终局（终局用例单独注入小寿命）
-      life: { status: "alive" as const, naturalLifespan: 80, lifespanLimit: 80, death: null },
+      techniques: hasTechnique
+        ? { knownTechniqueIds: ["厚土培元功"], activeTechniqueId: "厚土培元功" }
+        : undefined,
     },
     flags,
-  }
+  })
 }
 
 function triggeredIds(events: readonly DomainEvent[]): string[] {
