@@ -52,9 +52,9 @@ src/
 
 ### 任务：测试精简与 Simulator 验证增强
 
-> 最后更新：2026-09-03 17:30（Asia/Shanghai）
+> 最后更新：2026-09-04 10:55（Asia/Shanghai）
 > 状态：进行中
-> 当前切片：2 已完成，待进入 3—Simulator Check
+> 当前切片：3 已完成（2026-09-04 返工加固后复验通过），待进入 4—统计迁移与复现
 
 **目标**
 
@@ -89,8 +89,8 @@ src/
 | 顺序 | 切片 | 单一目标 | 状态 | 定向测试 | 提交 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 任务归档与基线 | 归档上一轮状态并建立本轮唯一实时状态源 | 已完成 | `npm run verify`：603 tests | ed91e49 |
-| 2 | 测试结构精简 | 统一 RNG/Life/Event fixtures，收缩历史与重复测试样板 | 已完成 | 见下方切片 2 记录 |  |
-| 3 | Simulator Check | 增加结构化 Check Result、commit/balance 档位和失败退出码 | 待开始 | Simulator core/validation |  |
+| 2 | 测试结构精简 | 统一 RNG/Life/Event fixtures，收缩历史与重复测试样板 | 已完成 | 见下方切片 2 记录 | 297e7cd |
+| 3 | Simulator Check | 增加结构化 Check Result、commit/balance 档位和失败退出码 | 已完成（09-04 返工复验通过） | SimulationCheck 32/32 + SimulationValidation 17/17 + commit/balance 实跑 + 退出码实测 |  |
 | 4 | 统计迁移与复现 | 将慢速统计迁入 Simulator，并提供注册式 scan/trace | 待开始 | 投胎/世界/突破/Simulator |  |
 | 5 | CLI 与最终验收 | 统一模拟入口，执行规模、性能与覆盖复核 | 待开始 | 全量 `npm run verify` |  |
 
@@ -104,11 +104,32 @@ src/
 - 规模：测试非空行 8349 → 8062（−287）；git 已跟踪测试文件 −416 净行；测试文件 57 → 61（+4 自测文件）、测试 603 → 610（+13 自测 −6 重复删除）；无生产代码改动、无 skip/any/Math.random/Date.now。
 - 定向测试（逐文件全绿）：weightedPick / attributeCheck / evaluateCondition / TickResolver(28) / LifeEventScheduler(19) / LifeEventResolver(14) / validateLifeEventPools(9) / data-life-events(20) / EffectResolver(10) / GameEngine.resources(13) / GameEngine.modifiers(6) / GameEngine.endgame(14) / GameEngine.test(9) / runLifeSimulation(7) / aggregateCharacterAttributes(18) / createNewGame+FullLifeScenario(25) / domain-mapping(16) / cultivation(4) / src/testing(24)。
 - 验证：`npm run typecheck` Passed；`npm run verify` Passed（61 文件 610 tests + 架构检查 + 双区 diff）。
-- 未提交：改动待主人审核后一并提交（建议提交文件见最终报告）。
+- 已提交 `297e7cd`（28 文件 +576/−700，主人 2026-09-03 17:25 审核通过；本行 hash 回填随切片 3 提交）。
+
+**切片 3 执行记录（2026-09-03）**
+
+- 新增 Contract：`SimulationCheckResult / SimulationCheckReport / SimulationCheckProfile`（src/simulator/validation/SimulationCheckTypes.ts）；`passed` 仅由 `passedFromChecks` 派生；`CHECK_PROFILE_DEFAULTS` 集中声明 commit=200 局 / balance=10000 局及默认 seed。
+- 新增检查器 `SimulationChecks.ts`：`checkFullLifeResult` 纯函数（失败注入稳定产生 failed、不抛异常）+ `runSimulationCheck`。规则全部读生产表（CULTIVATION_CONFIG 可达节点 / RESOURCE_CONFIG 上下限 / TECHNIQUE_TABLE 五行映射 / FULL_LIFE_DEATH_CAUSES），零硬编码复制。
+- commit 档检查（14 组）：total 守恒；五路 NumericSummary（count=总、有限、min≤avg≤max、avg≈sum/count，容差 1e-9）；deathCause / finalRealm / finalTechnique 计数守恒 + rate≈count/total ∈ [0,1] + 键合法性（可达节点 / 死因全集 / 功法表 ∪ "null"）；resources 键 = RESOURCE_IDS 且每项 min/max 不越配置上下限；eventTotals / outcomeTotals 全部非负安全整数。
+- balance 档追加（4 组）：realmByElement 五行组守恒 + 组内 rate 分母=组人数；techniqueByMainRoot ↔ finalTechnique 逐功法交叉一致 + 非 null 功法 = 主灵根映射；finalExpByTechnique runs/totalExp/averageExp 三向一致（含 finalExp.sum 交叉）；outcomeTotals ≤ eventTotals 逐键上界。
+- CLI：`simulate:check -- --profile commit|balance [--runs] [--seed]`；默认 profile=commit；stdout 完整 JSON 先于退出判定；`process.exitCode`（非 exit()）保证不截断；通过 0 / 检查失败 1 / 参数与程序错误 2（stderr）。未并入 verify（切片 5 整合）。
+- 确定性契约：同 profile+runs+seed 两次报告逐字节一致（测试锁定，小 runs 验证；正式 balance 命令不重复万局）。
+- 测试：+32 项（SimulationChecks.test.ts 22 + CLI 测试 14 项含 4 项旧有）；610 → 642 tests / 62 文件。
+- 验证：typecheck Passed；`npm test -- SimulationCheck` Passed（22/22）；`simulate:check --profile commit --runs 20 --seed check-smoke` Passed（退出码 0，JSON 完整）；失败退出码实测 Passed（scratch-check-fail.ts 内存注入 total+1 ⇒ JSON 完整输出 + 退出码 1 + stderr 干净，仅 total failed 精确定位）；非法 profile 实测退出码 2 + stderr 报错；`npm run verify` Passed。
+- 未提交（待主人审核）；scratch-check-fail.ts 按 scratch 约定忽略不提交。
+
+**切片 3 返工记录（2026-09-04，验收漏检修复）**
+
+- 验收暴露两类漏检：①安全整数防线只查 `Number.isFinite`（小数 sum 同步修正 average 可静默通过）；②交叉维度缺结构层检查（外层五行组缺失/多出、内层非法键 count=0/runs=0 均可漏过）。
+- 修复一（安全整数）：`checkNumericSummary` 加固——count 非负安全整数；sum/min/max 必须安全整数（NaN/Infinity/小数全失败）；average 允许小数但须有限且 ≈ sum/count；min ≤ average ≤ max；字段正负范围（五路固定统计 sum/min 非负，resources 显式 allowNegativeValues=true 放行声望下限）。finalExpByTechnique：runs/totalExp 非负安全整数、averageExp 有限且与 totalExp/runs 一致。
+- 修复二（交叉维度结构）：新增 `realmByElement.groups` / `techniqueByMainRoot.groups`（外层键恰好=五行全集，缺组与多组均失败）；`realmByElement.keys`（内层境界键 ⊆ 可达节点，count=0 也失败）；`techniqueByMainRoot.keys`（内层功法键仅本灵根映射或无功法，count=0 也失败，计数非负安全整数）；`finalExpByTechnique.keys`（键 ⊆ 功法表 ∪ 无功法，runs=0 也失败）；`finalExpByTechnique.consistency` 升级为与 finalTechnique 逐键局数双向一致（不只校验总和）。
+- 原「映射错位」用例的检查 ID 由 consistency 迁移至 keys（同一违规仍被抓，分类更精确），未删除或弱化任何既有检查。
+- 回归测试 +10 项（小数 sum / NaN / Infinity / 负 min / 小数 totalExp / 删空组 / 多外层键 / 非法功法 count=0 / 非法境界 count=0 / 未知功法 runs=0 / 逐键局数错位）：642 → 652 tests。
+- 复验：`npm test -- SimulationCheck` 32/32、`SimulationValidation` 17/17、typecheck 0、commit 档冒烟（runs=20 seed=check-rework）退出码 0 且 19 项检查全过、正式 balance 万局实跑退出码 0 且 28 项检查全过（约 12 秒）、`npm run verify` 全绿。
 
 **当前下一步**
 
-- 切片 3「Simulator Check」：增加结构化 Check Result、commit/balance 档位与失败退出码（Simulator core/validation）。
+- 切片 4「统计迁移与复现」：将三个慢速投胎统计测试迁入 Simulator，并提供注册式 scan/trace（投胎/世界/突破/Simulator）。
 
 ---
 
@@ -179,24 +200,32 @@ Status: Partial
 
 Changes:
 - 切片 1 已完成：归档上一轮流程优化任务，建立本轮 5 切片状态跟踪（ed91e49）。
-- 切片 2 已完成：新增 stubRng / lifeFixtures / lifeEventFixtures 三个统一 fixture + modifierFixtures 扩展（含 13 项自测）；消除桩 RNG×7、fixedLife×4、triggeredIds×4、事件池构造×4 文件、平铺倍率×3 的重复；样板 createInitialState ~24 处收敛到 createTestGameState；删除 6 项历史迁移重复断言（覆盖归属已注明）；修复 endgame "terminal"→「终局」过滤残留导致的弱化断言。详见 In Progress 切片 2 执行记录。
+- 切片 2 已完成并提交 297e7cd：新增 stubRng / lifeFixtures / lifeEventFixtures 三个统一 fixture + modifierFixtures 扩展（含 13 项自测）；消除桩 RNG×7、fixedLife×4、triggeredIds×4、事件池构造×4 文件、平铺倍率×3 的重复；样板 createInitialState ~24 处收敛到 createTestGameState；删除 6 项历史迁移重复断言；修复 endgame "terminal"→「终局」过滤残留弱化断言。
+- 切片 3 已完成：新增 Simulator Check Contract（SimulationCheckResult/Report/Profile + CHECK_PROFILE_DEFAULTS）与纯函数检查器 checkFullLifeResult；commit（14 组结构/守恒/边界/键合法性）与 balance（追加 4 组跨维度一致性）两档；`simulate:check` CLI（通过 0 / 失败 1 / 参数错误 2，stdout JSON 完整先行，process.exitCode 不截断）。详见 In Progress 切片 3 执行记录。
+- 切片 3 返工（2026-09-04）：验收发现安全整数与交叉维度结构两类漏检，已修复——NumericSummary 全面安全整数化（小数/NaN/Infinity 静默漂移堵死）、finalExpByTechnique runs/totalExp 安全整数 + 逐键局数双向交叉、realmByElement/techniqueByMainRoot 外层五行组精确匹配与内层键合法性（非法键 count=0/runs=0 也失败）；回归测试 +10，642 → 652 tests，详见 In Progress 返工记录。
 
 Contracts:
-- No public contract changes.（仅测试基建；测试跨模块继续只走公开导出，无 deep import）
+- 新增 Simulator 侧 Contract：`SimulationCheckResult / SimulationCheckReport / SimulationCheckProfile / CHECK_PROFILE_DEFAULTS / passedFromChecks / checkFullLifeResult / runSimulationCheck / resolveSimulationExitCode`（src/simulator/validation/，不属游戏公共层）。
+- 游戏公共 Contract 未变化（GameState / Command / DomainEvent / Save Schema / 生产表与 RNG 调用零改动）。
 
 Tests:
-- 603 → 610 tests（+13 fixture 自测，−6 重复删除）；测试非空 8349 → 8062 行；无 skip/todo/any/弱化断言。
+- 603 → 652 tests（切片 2 净 +7；切片 3 +32 + 返工 +10）；无 skip/todo/any/弱化断言；现有 golden/balance/anomalies 行为回归测试通过。
 
 Validation:
 - `typecheck`: Passed
-- `unit`（npm test，610 tests / 61 文件）: Passed
-- `simulation`（npm run simulate:golden 等）: Not Run（切片 2 未触碰 RNG 消耗与数值，金标无需重采；切片 3 起纳入）
+- `unit`（npm test，642 tests / 62 文件）: Passed
+- `simulation:check --profile commit --runs 20 --seed check-smoke`: Passed（退出码 0）
+- 失败退出码实测（scratch 内存注入）: Passed（JSON 完整 + 退出码 1）；非法 profile 退出码 2 + stderr
+- `simulate:check --profile balance` 万局实跑（09-04 返工复验）: Passed（退出码 0，28 项检查全过，约 12 秒）
+- 09-04 返工复验: `npm test -- SimulationCheck` 32/32、`SimulationValidation` 17/17、commit 冒烟（seed=check-rework）退出码 0、`npm run verify` Passed
+- `simulate:golden/balance/anomalies`: Not Run（本切片未触碰 RNG/数值，金标无需重采）
 - `build`: Not Run（项目无 build script，CLI 用 tsx 直跑）
 - `verify:architecture` / `verify:diff`: Passed（含于 npm run verify）
 
 Remaining:
-- 切片 3 Simulator Check、切片 4 统计迁移与复现、切片 5 CLI 与最终验收。
-- 切片 2 改动未提交，待主人审核（建议信息见交付报告）。
+- 切片 4 统计迁移与复现、切片 5 CLI 与最终验收（含 check 并入 verify 的整合决策）。
+- 切片 3 改动未提交（建议信息：feat: 增加结构化模拟检查与失败退出码）。
+- 尚缺观测能力（留给切片 4，未伪造）：eventTotals 键合法性需事件 ID 全集注册表；跨局资源守恒（消耗=产出）需按局追踪。
 
 Notes:
 - 沙箱内 tsx IPC 会被系统拒绝，验证命令需在沙箱外执行。
