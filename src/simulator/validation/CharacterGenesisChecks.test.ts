@@ -68,6 +68,139 @@ describe("checkCharacterGenesisResult（纯检查器）", () => {
     )
   })
 
+  it("affinityTotal count / sum 被篡改 ⇒ 完整 NumericSummary 检查 failed", () => {
+    const result = baselineResult()
+    const brokenCount: CharacterGenesisSimulationResult = {
+      ...result,
+      affinityTotal: { ...result.affinityTotal, count: result.affinityTotal.count - 1 },
+    }
+    expect(failedIds(checkCharacterGenesisResult(brokenCount, 300, "commit"))).toContain(
+      "summary.affinityTotal",
+    )
+
+    const brokenSum: CharacterGenesisSimulationResult = {
+      ...result,
+      affinityTotal: { ...result.affinityTotal, sum: result.affinityTotal.sum - 1_650 },
+    }
+    expect(failedIds(checkCharacterGenesisResult(brokenSum, 300, "commit"))).toContain(
+      "summary.affinityTotal",
+    )
+  })
+
+  it("固定统计表混入零计数非法键 ⇒ 对应 keys 检查 failed", () => {
+    const result = baselineResult()
+    const probes: readonly {
+      id: string
+      value: CharacterGenesisSimulationResult
+    }[] = [
+      {
+        id: "attributes.keys",
+        value: {
+          ...result,
+          attributes: Object.assign({}, result.attributes, { custom: result.attributes.luck }),
+        },
+      },
+      {
+        id: "affinity.keys",
+        value: {
+          ...result,
+          affinity: Object.assign({}, result.affinity, { custom: result.affinity.water }),
+        },
+      },
+      {
+        id: "primaryElement.keys",
+        value: {
+          ...result,
+          primaryElementDistribution: Object.assign({}, result.primaryElementDistribution, {
+            雷: { count: 0, rate: 0 },
+          }),
+        },
+      },
+      {
+        id: "grade.keys",
+        value: {
+          ...result,
+          gradeDistribution: Object.assign({}, result.gradeDistribution, {
+            UR: { count: 0, rate: 0 },
+          }),
+        },
+      },
+      {
+        id: "talents.keys",
+        value: {
+          ...result,
+          talents: Object.assign({}, result.talents, { custom: { count: 0, rate: 0 } }),
+        },
+      },
+      {
+        id: "qiConcentration.keys",
+        value: {
+          ...result,
+          qiConcentrationDistribution: Object.assign({}, result.qiConcentrationDistribution, {
+            绝灵: { count: 0, rate: 0 },
+          }),
+        },
+      },
+      {
+        id: "background.keys",
+        value: {
+          ...result,
+          backgroundDistribution: Object.assign({}, result.backgroundDistribution, {
+            未知纪元: { count: 0, rate: 0 },
+          }),
+        },
+      },
+      {
+        id: "branchElement.keys",
+        value: {
+          ...result,
+          branchElementDistribution: Object.assign({}, result.branchElementDistribution, {
+            雷: { count: 0, rate: 0 },
+          }),
+        },
+      },
+      {
+        id: "gradeByElement.keys",
+        value: {
+          ...result,
+          gradeByElement: {
+            ...result.gradeByElement,
+            木: Object.assign({}, result.gradeByElement.木, { UR: { count: 0, rate: 0 } }),
+          },
+        },
+      },
+    ]
+
+    for (const probe of probes) {
+      expect(failedIds(checkCharacterGenesisResult(probe.value, 300, "commit"))).toContain(
+        probe.id,
+      )
+    }
+  })
+
+  it("固定统计表缺行 ⇒ 返回稳定 failed，不抛 TypeError", () => {
+    const result = baselineResult()
+    const attributes = { ...result.attributes }
+    Reflect.deleteProperty(attributes, "luck")
+    const missingAttribute: CharacterGenesisSimulationResult = { ...result, attributes }
+    const attributeFailures = failedIds(
+      checkCharacterGenesisResult(missingAttribute, 300, "balance"),
+    )
+    expect(attributeFailures).toContain("attributes.keys")
+    expect(attributeFailures).toContain("summary.attributes.luck")
+    expect(attributeFailures).toContain("attributes.average")
+
+    const affinity = { ...result.affinity }
+    Reflect.deleteProperty(affinity, "water")
+    const missingAffinity: CharacterGenesisSimulationResult = { ...result, affinity }
+    const affinityFailures = failedIds(
+      checkCharacterGenesisResult(missingAffinity, 300, "balance"),
+    )
+    expect(affinityFailures).toContain("affinity.keys")
+    expect(affinityFailures).toContain("summary.affinity.water")
+    expect(affinityFailures).toContain("affinity.average")
+  })
+
   it("主灵根分布偏移（守恒与口径同步保持）⇒ mainRoot.distribution failed", () => {
     const result = baselineResult()
     const distribution = { ...result.primaryElementDistribution }
