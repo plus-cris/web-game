@@ -96,6 +96,12 @@ describe("characterGenesisAggregator", () => {
       naturalLifespan: 85,
       world: { qiConcentrationId: "灵气极盛", backgroundId: "黄金大世" },
       finalMultiplierBps: 17800,
+      bazi: {
+        year: { stem: "甲", branch: "子" },
+        month: { stem: "丙", branch: "寅" },
+        day: { stem: "甲", branch: "子" },
+        hour: { stem: "甲", branch: "子" },
+      },
     })
     const state = characterGenesisAggregator.create()
 
@@ -123,6 +129,15 @@ describe("characterGenesisAggregator", () => {
       totalLifespan: 85,
       averageLifespan: 85,
     })
+    // 切片 4：八字投影统计——甲子/丙寅/甲子/甲子 ⇒ 水 3 / 木 1，结构合法
+    expect(result.invalidBaziRuns).toBe(0)
+    expect(result.branchElementDistribution).toMatchObject({
+      水: { count: 3, rate: 0.75 },
+      木: { count: 1, rate: 0.25 },
+      火: { count: 0, rate: 0 },
+      土: { count: 0, rate: 0 },
+      金: { count: 0, rate: 0 },
+    })
     expect(sample).toEqual({
       mainRootElement: "木",
       grade: "SR",
@@ -139,6 +154,12 @@ describe("characterGenesisAggregator", () => {
       naturalLifespan: 85,
       world: { qiConcentrationId: "灵气极盛", backgroundId: "黄金大世" },
       finalMultiplierBps: 17800,
+      bazi: {
+        year: { stem: "甲", branch: "子" },
+        month: { stem: "丙", branch: "寅" },
+        day: { stem: "甲", branch: "子" },
+        hour: { stem: "甲", branch: "子" },
+      },
     })
   })
 
@@ -195,5 +216,61 @@ describe("characterGenesisAggregator", () => {
     expect(result.finalMultiplierBps.count).toBe(1_000)
     expect(result.finalMultiplierBps.min).toBeGreaterThanOrEqual(6800)
     expect(result.finalMultiplierBps.max).toBeLessThanOrEqual(18800)
+  })
+})
+
+describe("characterGenesisAggregator 八字统计（切片 4）", () => {
+  it("真实 1000 次投胎：invalidBaziRuns = 0、地支五行计数和 = total × 4、rate 口径正确", () => {
+    const { result } = runGenesisSimulation()
+
+    expect(result.invalidBaziRuns).toBe(0)
+    expect(sumCounts(result.branchElementDistribution)).toBe(4_000)
+    for (const element of ELEMENTS) {
+      expect(result.branchElementDistribution[element].rate).toBe(
+        result.branchElementDistribution[element].count / 4_000,
+      )
+    }
+  })
+
+  it("人工注入结构非法八字 ⇒ invalidBaziRuns 计数（五虎遁被破坏的月柱）", () => {
+    const state = characterGenesisAggregator.create()
+    const tamperedBazi = {
+      year: { stem: "甲" as const, branch: "子" as const },
+      // 五虎遁：甲年寅月起丙——月干丁 与推导不符
+      month: { stem: "丁" as const, branch: "寅" as const },
+      day: { stem: "甲" as const, branch: "子" as const },
+      hour: { stem: "甲" as const, branch: "子" as const },
+    }
+    const base = characterGenesisScenario.run({ runIndex: 0, seed: 12345 }, {})
+    characterGenesisAggregator.add(state, base, { runIndex: 0, seed: 12345 })
+    characterGenesisAggregator.add(
+      state,
+      { ...base, bazi: tamperedBazi },
+      { runIndex: 1, seed: 12346 },
+    )
+    const finalized = characterGenesisAggregator.finalize(state)
+
+    expect(finalized.total).toBe(2)
+    expect(finalized.invalidBaziRuns).toBe(1)
+  })
+
+  it("地支五行分布逐柱累计（子=水 ×2 与 寅=木 ×2 ⇒ 水 2 / 木 2）", () => {
+    const state = characterGenesisAggregator.create()
+    const bazi = {
+      year: { stem: "甲" as const, branch: "子" as const },
+      month: { stem: "丙" as const, branch: "寅" as const },
+      day: { stem: "甲" as const, branch: "子" as const },
+      hour: { stem: "甲" as const, branch: "寅" as const },
+    }
+    const base = characterGenesisScenario.run({ runIndex: 0, seed: 777 }, {})
+    characterGenesisAggregator.add(state, { ...base, bazi }, { runIndex: 0, seed: 777 })
+    const finalized = characterGenesisAggregator.finalize(state)
+
+    expect(finalized.branchElementDistribution["水"].count).toBe(2)
+    expect(finalized.branchElementDistribution["木"].count).toBe(2)
+    expect(finalized.branchElementDistribution["火"].count).toBe(0)
+    // 分母 = total × 4 = 4
+    expect(finalized.branchElementDistribution["水"].rate).toBe(0.5)
+    expect(finalized.branchElementDistribution["木"].rate).toBe(0.5)
   })
 })

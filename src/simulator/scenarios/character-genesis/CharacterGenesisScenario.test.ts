@@ -50,6 +50,8 @@ describe("characterGenesisScenario", () => {
       naturalLifespan: productionResult.initialLifespan.total,
       world: productionResult.world,
       finalMultiplierBps: expectedEfficiency.finalMultiplierBps,
+      // 切片 4：生产命格八字直接投影（零额外 RNG）
+      bazi: productionResult.innate.bazi,
     })
   })
 

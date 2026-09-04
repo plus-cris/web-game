@@ -68,6 +68,8 @@ export const characterGenesisScenario: SimulationScenario<
       naturalLifespan: result.initialLifespan.total,
       world: result.world,
       finalMultiplierBps: efficiency.finalMultiplierBps,
+      // 切片 4：生产命格的八字直接投影（零额外 RNG 消耗）
+      bazi: result.innate.bazi,
     }
   },
 }

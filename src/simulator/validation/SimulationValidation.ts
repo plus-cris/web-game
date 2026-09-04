@@ -2,10 +2,9 @@ import { createHash } from "node:crypto"
 import type { DomainEvent } from "../../engine/DomainEvent.ts"
 import { createNewGame } from "../../systems/genesis/createNewGame.ts"
 import { runFullLifeSimulation } from "../cli.ts"
-import { deriveSimulationSeed } from "../core/seed.ts"
-import { fullLifeScenario } from "../scenarios/full-life/FullLifeScenario.ts"
 import type { FullLifeSimulationResult } from "../scenarios/full-life/FullLifeTypes.ts"
 import { runLifeSimulation } from "../scenarios/life/runLifeSimulation.ts"
+import { runSimulationScan } from "./SimulationScan.ts"
 
 const DEFAULT_GOLDEN_LIFE_SEED = 314159
 const DEFAULT_GOLDEN_RUNS = 200
@@ -118,51 +117,35 @@ export function collectBalanceValidation(options: BalanceValidationOptions = {})
 }
 
 /**
- * 搜索一生未获得主修功法的样本。只复用生产 full-life Scenario，
- * 不复制人生循环；limit 达到后提前停止，避免为了少量证据继续空跑。
+ * 搜索一生未获得主修功法的样本（切片 4 起为注册式 scan 的兼容包装）：
+ * 内部复用 "full-life.no-technique" 判据与通用扫描循环，本函数只做
+ * 旧返回形状的映射——不维护第二套扫描实现。limit 达到后提前停止。
  */
 export function collectNoTechniqueAnomalies(options: AnomalyValidationOptions = {}) {
   const runs = options.runs ?? DEFAULT_BALANCE_RUNS
   const seed = options.seed ?? DEFAULT_BALANCE_SEED
   const limit = options.limit ?? DEFAULT_ANOMALY_LIMIT
-  assertPositiveSafeInteger(runs, "runs")
-  assertNonNegativeSafeInteger(limit, "limit")
 
-  const matches: Array<{
-    runIndex: number
-    mainRootElement: string
-    deathAge: number
-    naturalLifespan: number
-    finalExp: number
-    eventCounts: Record<string, number>
-  }> = []
-  let scannedRuns = 0
-
-  for (let runIndex = 0; runIndex < runs && matches.length < limit; runIndex++) {
-    const sample = fullLifeScenario.run(
-      { runIndex, seed: deriveSimulationSeed(seed, runIndex) },
-      {},
-    )
-    scannedRuns++
-    if (sample.finalActiveTechniqueId === null) {
-      matches.push({
-        runIndex,
-        mainRootElement: sample.mainRootElement,
-        deathAge: sample.deathAge,
-        naturalLifespan: sample.naturalLifespan,
-        finalExp: sample.finalExp,
-        eventCounts: { ...sample.eventCounts },
-      })
-    }
-  }
+  const report = runSimulationScan({
+    criterionId: "full-life.no-technique",
+    runs,
+    seed,
+    limit,
+  })
 
   return {
     kind: "anomalies" as const,
     criterion: "finalActiveTechniqueId === null",
     seed,
-    requestedRuns: runs,
-    scannedRuns,
-    limit,
-    matches,
+    requestedRuns: report.requestedRuns,
+    scannedRuns: report.scannedRuns,
+    limit: report.limit,
+    matches: report.matches.map((match) => {
+      // 判据固定为 no-technique，此处判别只为收窄投影类型（防御不可达分支）
+      if (match.criterionId !== "full-life.no-technique") {
+        throw new Error(`不可达：no-technique 扫描返回了 ${match.criterionId}`)
+      }
+      return { runIndex: match.runIndex, ...match.projection }
+    }),
   }
 }

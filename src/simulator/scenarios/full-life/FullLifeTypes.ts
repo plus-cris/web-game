@@ -67,7 +67,48 @@ export interface FullLifeSample {
   finalResources: Record<ResourceId, number>
   /** v0.15：终局主修功法（从终态 acquired.techniques 读取，null = 无功法） */
   finalActiveTechniqueId: TechniqueId | null
+  /**
+   * 切片 4：本局 resource.changed 的只读 ledger（按资源分组的因果链）。
+   * 在 scenario 的 dispatch 循环中提取，不改变事件结算本身；
+   * 仅含产生过事件的资源键（缺键 = 无事件）；供聚合器逐局校验
+   * after = before + appliedDelta、链衔接与终态一致。
+   */
+  resourceEvents: Partial<Record<ResourceId, readonly ResourceLedgerEntry[]>>
 }
+
+/**
+ * 切片 4：resource.changed 的精简投影（丢 type / characterId 冗余字段）。
+ * before / after / appliedDelta 为事件结算事实，requestedDelta 为内容表申请值。
+ */
+export interface ResourceLedgerEntry {
+  readonly before: number
+  readonly requestedDelta: number
+  readonly appliedDelta: number
+  readonly after: number
+}
+
+/** 切片 4：单条资源守恒违规（runIndex 定位局、eventIndex 定位链上位置） */
+export interface ResourceConservationViolation {
+  readonly runIndex: number
+  readonly resource: ResourceId
+  /** 链上事件序号；-1 表示非事件级违规（首链 / 终态 / 无事件类） */
+  readonly eventIndex: number
+  readonly reason: string
+  readonly detail: string
+}
+
+/**
+ * 切片 4：跨局资源守恒观测——聚合器在统计循环内逐局校验 ledger，
+ * 正常应为 checkedRuns = total 且零违规。violations 截断上限
+ * MAX_RESOURCE_VIOLATIONS，violationCount 永远是真实总数。
+ */
+export interface ResourceConservationReport {
+  checkedRuns: number
+  violationCount: number
+  violations: ResourceConservationViolation[]
+}
+
+export const MAX_RESOURCE_VIOLATIONS = 16
 
 /** 按原始智力分组的顿悟统计（v0.6） */
 export interface IntelligenceInsightEntry {
@@ -117,6 +158,11 @@ export interface FullLifeSimulationResult {
    * 用于验证生产内容映射始终匹配（木→青木引气诀 等）
    */
   techniqueByMainRoot: Record<Element, Record<string, number>>
+  /**
+   * 切片 4：按局资源守恒观测（after = before + appliedDelta、
+   * 链衔接、终态一致）。正常状态 checkedRuns === total 且零违规。
+   */
+  resourceConservation: ResourceConservationReport
 }
 
 /** 按主修功法的最终修为统计行（v0.15）：averageExp 在 finalize 计算 */

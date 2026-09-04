@@ -23,8 +23,10 @@ function sample(overrides: Partial<FullLifeSample> = {}): FullLifeSample {
     outcomeCounts: {},
     intelligence: 10,
     cultivationInsightCount: 3,
-    finalResources: { 气血: 80, 灵石: 10, 声望: 0, 真气: 0 },
+    // 底样保持守恒：无事件 + 终值 = 生产 RESOURCE_CONFIG 初值
+    finalResources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 },
     finalActiveTechniqueId: null,
+    resourceEvents: {},
     ...overrides,
   }
 }
@@ -219,5 +221,91 @@ describe("fullLifeAggregator 功法统计（v0.15）", () => {
     expect(result.techniqueByMainRoot["木"]).toEqual({ 青木引气诀: 2, null: 1 })
     expect(result.techniqueByMainRoot["土"]).toEqual({ 厚土培元功: 1 })
     expect(result.techniqueByMainRoot["水"]).toEqual({})
+  })
+})
+
+describe("fullLifeAggregator 资源守恒观测（切片 4）", () => {
+  it("守恒样本 ⇒ checkedRuns = total 且零违规", () => {
+    const result = aggregate([sample(), sample({ finalResources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 } })])
+    expect(result.resourceConservation.checkedRuns).toBe(2)
+    expect(result.resourceConservation.violationCount).toBe(0)
+    expect(result.resourceConservation.violations).toEqual([])
+  })
+
+  it("无事件但终值 ≠ 配置初值 ⇒ no-event-terminal 违规（初值读生产表）", () => {
+    const result = aggregate([
+      sample({ finalResources: { 气血: 90, 灵石: 0, 声望: 0, 真气: 0 } }),
+    ])
+    expect(result.resourceConservation.violationCount).toBe(1)
+    expect(result.resourceConservation.violations[0]?.reason).toBe("no-event-terminal")
+    expect(result.resourceConservation.violations[0]?.resource).toBe("气血")
+    expect(result.resourceConservation.violations[0]?.runIndex).toBe(0)
+  })
+
+  it("after ≠ before + appliedDelta ⇒ balance 违规", () => {
+    const result = aggregate([
+      sample({
+        finalResources: { 气血: 70, 灵石: 0, 声望: 0, 真气: 0 },
+        resourceEvents: {
+          气血: [{ before: 100, requestedDelta: -30, appliedDelta: -30, after: 69 }],
+        },
+      }),
+    ])
+    const reasons = result.resourceConservation.violations.map((violation) => violation.reason)
+    expect(reasons).toContain("balance")
+    expect(reasons).toContain("terminal-mismatch")
+  })
+
+  it("链断裂（后一 before ≠ 前一 after）⇒ chain-continuity 违规", () => {
+    const result = aggregate([
+      sample({
+        finalResources: { 气血: 40, 灵石: 0, 声望: 0, 真气: 0 },
+        resourceEvents: {
+          气血: [
+            { before: 100, requestedDelta: -30, appliedDelta: -30, after: 70 },
+            { before: 69, requestedDelta: -30, appliedDelta: -30, after: 39 },
+          ],
+        },
+      }),
+    ])
+    const reasons = result.resourceConservation.violations.map((violation) => violation.reason)
+    expect(reasons).toContain("chain-continuity")
+    expect(reasons).toContain("terminal-mismatch")
+  })
+
+  it("首链 before ≠ 配置初值 ⇒ chain-start 违规；越界 after ⇒ bounds 违规", () => {
+    const result = aggregate([
+      sample({
+        finalResources: { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 },
+        resourceEvents: {
+          气血: [{ before: 99, requestedDelta: 1, appliedDelta: 1, after: 100 }],
+        },
+      }),
+    ])
+    const reasons = result.resourceConservation.violations.map((violation) => violation.reason)
+    expect(reasons).toContain("chain-start")
+
+    const outOfBounds = aggregate([
+      sample({
+        finalResources: { 气血: 101, 灵石: 0, 声望: 0, 真气: 0 },
+        resourceEvents: {
+          气血: [{ before: 100, requestedDelta: 5, appliedDelta: 5, after: 105 }],
+        },
+      }),
+    ])
+    expect(
+      outOfBounds.resourceConservation.violations.some((violation) => violation.reason === "bounds"),
+    ).toBe(true)
+  })
+
+  it("违规超过截断上限仍全量计数（violationCount 与 violations.length 解耦）", () => {
+    const brokenSamples = Array.from({ length: 20 }, () =>
+      sample({ finalResources: { 气血: 0, 灵石: 0, 声望: 0, 真气: 0 } }),
+    )
+    const result = aggregate(brokenSamples)
+    expect(result.resourceConservation.violationCount).toBeGreaterThanOrEqual(20)
+    expect(result.resourceConservation.violations.length).toBeLessThanOrEqual(
+      result.resourceConservation.violationCount,
+    )
   })
 })

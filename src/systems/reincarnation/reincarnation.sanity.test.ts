@@ -7,9 +7,7 @@ import {
   SIXTY_JIAZI,
 } from "../../data/reincarnation.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
-import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
 import { generateAttributes } from "./attributes.ts"
-import { generateBazi } from "./baziGenerator.ts"
 import { getBranchElement, getStemElement } from "./elements.ts"
 import type { Bazi, CharacterAttributes, Element } from "./model.ts"
 
@@ -72,37 +70,14 @@ describe("投胎规则统计性质", () => {
     expect(weights).toEqual({ 木: 2, 火: 2, 土: 2, 金: 2, 水: 2 })
   })
 
-  it("实际批量生成时，主灵根与四柱地支五行均接近各 20%", () => {
-    const rng = new SeededRandom(20260901)
-    const mainRootCounts = emptyElementTotals()
-    const branchCounts = emptyElementTotals()
-    const sampleCount = 100_000
-
-    for (let sample = 0; sample < sampleCount; sample++) {
-      const bazi = generateBazi(rng)
-      mainRootCounts[getStemElement(bazi.day.stem)]++
-      for (const pillar of Object.values(bazi)) {
-        branchCounts[getBranchElement(pillar.branch)]++
-      }
-    }
-
-    for (const element of ELEMENTS) {
-      expect(Math.abs(mainRootCounts[element] / sampleCount - 0.2)).toBeLessThan(0.01)
-      expect(Math.abs(branchCounts[element] / (sampleCount * 4) - 0.2)).toBeLessThan(0.01)
-    }
-  }, 20_000)
-
-  it("实际 SeededRandom.int(5,15) 大样本均值接近 10", () => {
-    const rng = new SeededRandom(8675309)
-    const sampleCount = 100_000
-    let total = 0
-
-    for (let sample = 0; sample < sampleCount; sample++) {
-      total += rng.int(5, 15)
-    }
-
-    expect(Math.abs(total / sampleCount - 10)).toBeLessThan(0.05)
-  })
+  // 切片 4：原「实际批量生成时，主灵根与四柱地支五行均接近各 20%」
+  // （100_000 次循环）已迁入 Simulator——character-genesis 检查器
+  // mainRoot.distribution 与 branchElement.distribution（balance 档
+  // 100_000 局，±0.01 容差与原断言一致）。
+  // 原「实际 SeededRandom.int(5,15) 大样本均值接近 10」（100_000 次循环）
+  // 由 attributes.average 等价替代：属性 = int(5,15) 基值 + 五行修正，
+  // 四柱均衡下修正期望为 0，故五项属性均值 ≈ 10 ⇔ 抽取链健康。
+  // 均见 src/simulator/validation/CharacterGenesisChecks.ts。
 
   it("[5,15] 均匀序列叠加五行平衡样本后，五项属性均值均为 10", () => {
     const rng = new CyclingIntegerRng()

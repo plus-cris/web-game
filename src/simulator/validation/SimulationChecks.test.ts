@@ -368,8 +368,9 @@ describe("checkFullLifeResult（纯检查器）", () => {
 
 describe("runSimulationCheck（报告生成）", () => {
   it("真实小规模运行：全部通过、passed 派生为 true、字段齐全", () => {
-    const report = runSimulationCheck({ profile: "commit", runs: 3, seed: "check-report" })
+    const report = runSimulationCheck({ target: "full-life", profile: "commit", runs: 3, seed: "check-report" })
     expect(report.kind).toBe("check")
+    expect(report.target).toBe("full-life")
     expect(report.profile).toBe("commit")
     expect(report.runs).toBe(3)
     expect(report.seed).toBe("check-report")
@@ -378,27 +379,27 @@ describe("runSimulationCheck（报告生成）", () => {
     expect(report.passed).toBe(true)
   })
 
-  it("commit / balance 档位默认值集中在 CHECK_PROFILE_DEFAULTS", () => {
-    expect(CHECK_PROFILE_DEFAULTS.commit.runs).toBe(200)
-    expect(CHECK_PROFILE_DEFAULTS.balance.runs).toBe(10_000)
-    expect(typeof CHECK_PROFILE_DEFAULTS.commit.seed).toBe("string")
-    expect(typeof CHECK_PROFILE_DEFAULTS.balance.seed).toBe("string")
+  it("commit / balance 档位默认值集中在 CHECK_PROFILE_DEFAULTS（按 target 分层）", () => {
+    expect(CHECK_PROFILE_DEFAULTS["full-life"].commit.runs).toBe(200)
+    expect(CHECK_PROFILE_DEFAULTS["full-life"].balance.runs).toBe(10_000)
+    expect(typeof CHECK_PROFILE_DEFAULTS["full-life"].commit.seed).toBe("string")
+    expect(typeof CHECK_PROFILE_DEFAULTS["full-life"].balance.seed).toBe("string")
   })
 
   it("未传 runs/seed 时使用档位默认值", () => {
-    const report = runSimulationCheck({ profile: "commit" })
-    expect(report.runs).toBe(CHECK_PROFILE_DEFAULTS.commit.runs)
-    expect(report.seed).toBe(CHECK_PROFILE_DEFAULTS.commit.seed)
+    const report = runSimulationCheck({ target: "full-life", profile: "commit" })
+    expect(report.runs).toBe(CHECK_PROFILE_DEFAULTS["full-life"].commit.runs)
+    expect(report.seed).toBe(CHECK_PROFILE_DEFAULTS["full-life"].commit.seed)
     expect(report.passed).toBe(true)
   })
 
   it("非法 runs 抛 RangeError（参数错误走异常路径，不是 failed check）", () => {
-    expect(() => runSimulationCheck({ profile: "commit", runs: 0 })).toThrow(RangeError)
-    expect(() => runSimulationCheck({ profile: "balance", runs: 1.5 })).toThrow(RangeError)
+    expect(() => runSimulationCheck({ target: "full-life", profile: "commit", runs: 0 })).toThrow(RangeError)
+    expect(() => runSimulationCheck({ target: "full-life", profile: "balance", runs: 1.5 })).toThrow(RangeError)
   })
 
-  it("同 profile + 同 runs + 同 seed ⇒ 完全相同的报告（确定性 Contract）", () => {
-    const options = { profile: "commit" as const, runs: 3, seed: "check-determinism" }
+  it("同 target + 同 profile + 同 runs + 同 seed ⇒ 完全相同的报告（确定性 Contract）", () => {
+    const options = { target: "full-life" as const, profile: "commit" as const, runs: 3, seed: "check-determinism" }
     const a = runSimulationCheck(options)
     const b = runSimulationCheck(options)
     expect(a).toEqual(b)
@@ -406,17 +407,80 @@ describe("runSimulationCheck（报告生成）", () => {
   })
 
   it("balance 档小规模运行同样全通过（检查器对真实数据零误报）", () => {
-    const report = runSimulationCheck({ profile: "balance", runs: 3, seed: "check-balance-small" })
+    const report = runSimulationCheck({ target: "full-life", profile: "balance", runs: 3, seed: "check-balance-small" })
     expect(report.passed).toBe(true)
-    const commitCount = runSimulationCheck({ profile: "commit", runs: 3, seed: "check-balance-small" }).checks.length
+    const commitCount = runSimulationCheck({ target: "full-life", profile: "commit", runs: 3, seed: "check-balance-small" }).checks.length
     expect(report.checks.length).toBeGreaterThan(commitCount)
   })
 
   it("报告可稳定 JSON 序列化（纯数据）", () => {
-    const report = runSimulationCheck({ profile: "commit", runs: 3, seed: "check-json" })
+    const report = runSimulationCheck({ target: "full-life", profile: "commit", runs: 3, seed: "check-json" })
     expect(() => JSON.stringify(report)).not.toThrow()
     const restored = JSON.parse(JSON.stringify(report)) as SimulationCheckReport
     expect(restored.passed).toBe(true)
     expect(restored.checks.length).toBe(report.checks.length)
+  })
+})
+
+describe("checkFullLifeResult（切片 4 新增：事件键合法性 / 资源守恒）", () => {
+  it("eventTotals 非法键即使 count=0 ⇒ eventTotals.keys failed", () => {
+    const result = baselineResult()
+    const tampered: FullLifeSimulationResult = {
+      ...result,
+      eventTotals: { ...result.eventTotals, "no.such_event": 0 },
+    }
+    const failed = failedIds(checkFullLifeResult(tampered, 3, "commit"))
+    expect(failed).toContain("eventTotals.keys")
+    // 计数值本身合法，不连带误报
+    expect(failed).not.toContain("eventTotals.counts")
+  })
+
+  it("outcomeTotals 非法复合键即使 count=0 ⇒ outcomeTotals.keys failed", () => {
+    const result = baselineResult()
+    const tampered: FullLifeSimulationResult = {
+      ...result,
+      outcomeTotals: { ...result.outcomeTotals, "no.such_event:bad_outcome": 0 },
+    }
+    expect(failedIds(checkFullLifeResult(tampered, 3, "commit"))).toContain("outcomeTotals.keys")
+  })
+
+  it("资源守恒出现违规 ⇒ resourceConservation failed（含首条定位信息）", () => {
+    const result = baselineResult()
+    const tampered: FullLifeSimulationResult = {
+      ...result,
+      resourceConservation: {
+        checkedRuns: 3,
+        violationCount: 1,
+        violations: [
+          { runIndex: 1, resource: "气血", eventIndex: 0, reason: "balance", detail: "注入违规" },
+        ],
+      },
+    }
+    const checks = checkFullLifeResult(tampered, 3, "commit")
+    const failed = failedIds(checks)
+    expect(failed).toContain("resourceConservation")
+    const failedCheck = checks.find((check) => check.id === "resourceConservation")
+    if (failedCheck === undefined) {
+      throw new Error("测试前提：resourceConservation 检查存在")
+    }
+    expect(failedCheck.actual).toContain("run1")
+  })
+
+  it("checkedRuns 不守恒 ⇒ resourceConservation failed", () => {
+    const result = baselineResult()
+    const tampered: FullLifeSimulationResult = {
+      ...result,
+      resourceConservation: { checkedRuns: 2, violationCount: 0, violations: [] },
+    }
+    expect(failedIds(checkFullLifeResult(tampered, 3, "commit"))).toContain("resourceConservation")
+  })
+
+  it("真实数据下事件键与资源守恒检查通过（零误报）", () => {
+    const result = baselineResult()
+    const ids = checkFullLifeResult(result, 3, "commit").map((check) => check.id)
+    for (const id of ["eventTotals.keys", "outcomeTotals.keys", "resourceConservation"]) {
+      expect(ids).toContain(id)
+    }
+    expect(failedIds(checkFullLifeResult(result, 3, "commit"))).toEqual([])
   })
 })

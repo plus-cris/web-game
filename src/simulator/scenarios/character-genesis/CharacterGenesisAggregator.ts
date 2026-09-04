@@ -1,4 +1,4 @@
-import { ATTRIBUTE_KEYS, ELEMENTS } from "../../../data/reincarnation.ts"
+import { ATTRIBUTE_KEYS, BRANCH_ELEMENT, ELEMENTS } from "../../../data/reincarnation.ts"
 import type { Affinity, Element } from "../../../engine/CharacterProfile.ts"
 import {
   QI_CONCENTRATION_IDS,
@@ -17,6 +17,7 @@ import type {
   CountRate,
   LifespanByConstitutionEntry,
 } from "./CharacterGenesisTypes.ts"
+import { hasInvalidBaziStructure } from "./baziStructure.ts"
 
 const AFFINITY_KEYS = ["wood", "fire", "earth", "metal", "water"] as const satisfies readonly
   (keyof Affinity)[]
@@ -103,6 +104,8 @@ function createResult(): CharacterGenesisSimulationResult {
     qiConcentrationDistribution: createQiConcentrationDistribution(),
     backgroundDistribution: createBackgroundDistribution(),
     finalMultiplierBps: createNumericSummary(),
+    branchElementDistribution: createElementDistribution(),
+    invalidBaziRuns: 0,
   }
 }
 
@@ -143,6 +146,15 @@ export const characterGenesisAggregator = {
     state.qiConcentrationDistribution[sample.world.qiConcentrationId].count++
     state.backgroundDistribution[sample.world.backgroundId].count++
     addNumericValue(state.finalMultiplierBps, sample.finalMultiplierBps)
+    // 切片 4：四柱地支五行分布（分母 total × 4，finalize 设置 rate）
+    state.branchElementDistribution[BRANCH_ELEMENT[sample.bazi.year.branch]].count++
+    state.branchElementDistribution[BRANCH_ELEMENT[sample.bazi.month.branch]].count++
+    state.branchElementDistribution[BRANCH_ELEMENT[sample.bazi.day.branch]].count++
+    state.branchElementDistribution[BRANCH_ELEMENT[sample.bazi.hour.branch]].count++
+    // 切片 4：结构非法局数（生产链正常恒为 0）
+    if (hasInvalidBaziStructure(sample.bazi)) {
+      state.invalidBaziRuns++
+    }
   },
   finalize(state) {
     for (const element of ELEMENTS) {
@@ -167,6 +179,11 @@ export const characterGenesisAggregator = {
     }
     for (const id of WORLD_BACKGROUND_IDS) {
       setRate(state.backgroundDistribution[id], state.total)
+    }
+    // 切片 4：地支五行分布的分母是四柱总数（total × 4）
+    const branchTotal = state.total * 4
+    for (const element of ELEMENTS) {
+      setRate(state.branchElementDistribution[element], branchTotal)
     }
     return state
   },

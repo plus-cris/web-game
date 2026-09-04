@@ -1,3 +1,4 @@
+import { LIFE_EVENT_POOLS } from "../../data/life-events.ts"
 import { CULTIVATION_CONFIG } from "../../data/cultivation.ts"
 import { ELEMENTS } from "../../data/reincarnation.ts"
 import { RESOURCE_CONFIG } from "../../data/resources.ts"
@@ -12,56 +13,64 @@ import {
 import type { FullLifeSimulationResult } from "../scenarios/full-life/FullLifeTypes.ts"
 import type { CountRate } from "../scenarios/character-genesis/CharacterGenesisTypes.ts"
 import type { NumericSummary } from "../stats/NumericSummary.ts"
+import { runCharacterGenesisCheck } from "./CharacterGenesisChecks.ts"
 import {
   CHECK_PROFILE_DEFAULTS,
-  type SimulationCheckProfile,
+  type SimulationCheckOptions,
   type SimulationCheckReport,
   type SimulationCheckResult,
 } from "./SimulationCheckTypes.ts"
+import {
+  approxEquals,
+  assertPositiveSafeInteger,
+  checkCountRateTable,
+  checkExactGroupKeys,
+  checkKeySubset,
+  checkNumericSummary,
+  failed,
+  isNonNegativeSafeInteger,
+  passed,
+  passedFromChecks as passedFromChecksBase,
+} from "./CheckPrimitives.ts"
 
 /**
  * 结构化检查器（切片 3）：对 full-life 聚合结果执行不变式检查。
+ * 切片 4：新增事件键合法性（生产 LIFE_EVENT_POOLS 派生全集）与
+ * 按局资源守恒（聚合器内嵌校验的观测结果），并把入口扩展为
+ * target 判别联合分发。
  *
  * 规则来源全部为生产表 / 公共 Contract（CULTIVATION_CONFIG、RESOURCE_CONFIG、
- * TECHNIQUE_TABLE、FULL_LIFE_* 全集），不复制任何游戏规则。
+ * TECHNIQUE_TABLE、LIFE_EVENT_POOLS、FULL_LIFE_* 全集），不复制任何游戏规则。
  * 检查失败 = 业务验证结果（结构化 failed），不抛异常；
  * 非法输入参数（runs/seed）在入口断言，仍走异常路径。
  */
 
-/** 浮点比率 / 均值与精确商比较的容差（聚合器除法可能引入 1ulp 漂移） */
-const RATE_TOLERANCE = 1e-9
-
-export interface SimulationCheckOptions {
-  readonly profile: SimulationCheckProfile
+export interface SimulationCheckOptionsLegacy {
+  readonly profile: "commit" | "balance"
   readonly runs?: number
   readonly seed?: string
 }
 
-function assertPositiveSafeInteger(value: number, label: string): void {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new RangeError(`${label} 必须为正安全整数，收到 ${value}`)
-  }
-}
+/** 生产事件 ID 全集：从 LIFE_EVENT_POOLS 派生（模块级缓存），不手写第二份清单 */
+const LIFE_EVENT_IDS: ReadonlySet<string> = new Set(
+  LIFE_EVENT_POOLS.flatMap((pool) => pool.events.map((event) => event.id)),
+)
 
-function isNonNegativeSafeInteger(value: number): boolean {
-  return Number.isSafeInteger(value) && value >= 0
-}
+/** 生产 Outcome 复合键全集（eventId:outcomeId，ASCII 冒号） */
+const LIFE_EVENT_OUTCOME_KEYS: ReadonlySet<string> = new Set(
+  LIFE_EVENT_POOLS.flatMap((pool) =>
+    pool.events.flatMap((event) => {
+      if (!("outcomes" in event) || event.outcomes === undefined) {
+        return []
+      }
+      return event.outcomes.map((outcome) => `${event.id}:${outcome.id}`)
+    }),
+  ),
+)
 
-function passed(id: string, expected: string, actual: string | number | boolean | null, message: string): SimulationCheckResult {
-  return { id, status: "passed", expected, actual, message }
-}
-
-function failed(id: string, expected: string, actual: string | number | boolean | null, message: string): SimulationCheckResult {
-  return { id, status: "failed", expected, actual, message }
-}
-
-/** passed 只能从这里派生（Contract：调用方不得手填） */
+/** passed 只能从这里派生（Contract：调用方不得手填；re-export 语义保持切片 3 导出面） */
 export function passedFromChecks(checks: readonly SimulationCheckResult[]): boolean {
   return checks.every((check) => check.status === "passed")
-}
-
-function approxEquals(actual: number, expected: number): boolean {
-  return Math.abs(actual - expected) <= RATE_TOLERANCE
 }
 
 /** CULTIVATION_CONFIG 可达节点：从 entry 沿 next 走到顶点（读生产表，不复制链规则） */
@@ -76,105 +85,7 @@ function reachableRealmKeys(): ReadonlySet<string> {
   return keys
 }
 
-/**
- * 单条 NumericSummary 的结构合法性（切片 3 返工加固）：
- * - count：非负安全整数且与请求局数守恒；
- * - sum / min / max：必须是安全整数（NaN / Infinity / 小数一律失败，
- *   堵死「sum 微调 0.5 再同步 average」式的静默漂移）；
- * - 字段允许的正负范围：寿元 / 修为 / 突破次数等非负量默认要求
- *   sum、min 非负；资源终值可为负（声望下限 -100），调用方显式放行；
- * - average：允许小数但必须有限，且 ≈ sum / count；
- * - min ≤ average ≤ max 不变式。
- */
-function checkNumericSummary(
-  summary: NumericSummary,
-  expectedCount: number,
-  id: string,
-  label: string,
-  options: { readonly allowNegativeValues?: boolean } = {},
-): SimulationCheckResult[] {
-  const results: SimulationCheckResult[] = []
-  const allowNegative = options.allowNegativeValues ?? false
-  const signDesc = allowNegative ? "（允许负值）" : "且 sum / min 非负"
-  const expectedDesc = `${label}.count === ${expectedCount}、sum/min/max 为安全整数${signDesc}、average 有限且 = sum/count、min ≤ average ≤ max`
-  const shapeOk =
-    isNonNegativeSafeInteger(summary.count) &&
-    summary.count === expectedCount &&
-    Number.isSafeInteger(summary.sum) &&
-    Number.isSafeInteger(summary.min) &&
-    Number.isSafeInteger(summary.max) &&
-    summary.min <= summary.max &&
-    (allowNegative || (summary.sum >= 0 && summary.min >= 0))
-  const averageOk =
-    Number.isFinite(summary.average) &&
-    (summary.count === 0
-      ? summary.average === 0
-      : approxEquals(summary.average, summary.sum / summary.count) &&
-        summary.min <= summary.average &&
-        summary.average <= summary.max)
-  if (shapeOk && averageOk) {
-    results.push(passed(id, expectedDesc, `count=${summary.count}, min=${summary.min}, average=${summary.average}, max=${summary.max}`, `${label} 统计自洽`))
-  } else {
-    results.push(failed(id, expectedDesc, `count=${summary.count}, sum=${summary.sum}, min=${summary.min}, average=${summary.average}, max=${summary.max}`, `${label} 统计不自洽（结构或均值口径）`))
-  }
-  return results
-}
-
-/** CountRate 表的守恒与 rate 口径：countSum === expectedTotal、rate ≈ count/total 且 ∈ [0,1] */
-function checkCountRateTable(
-  table: Readonly<Record<string, CountRate>>,
-  expectedTotal: number,
-  id: string,
-  label: string,
-): SimulationCheckResult[] {
-  const results: SimulationCheckResult[] = []
-  let countSum = 0
-  let ratesOk = true
-  let countsOk = true
-  const offenders: string[] = []
-  for (const [key, entry] of Object.entries(table)) {
-    if (!isNonNegativeSafeInteger(entry.count)) {
-      countsOk = false
-      offenders.push(`${key}.count=${entry.count}`)
-      continue
-    }
-    countSum += entry.count
-    const expectedRate = expectedTotal === 0 ? 0 : entry.count / expectedTotal
-    if (!(entry.rate >= 0 && entry.rate <= 1) || !Number.isFinite(entry.rate) || !approxEquals(entry.rate, expectedRate)) {
-      ratesOk = false
-      offenders.push(`${key}.rate=${entry.rate}`)
-    }
-  }
-  const conservationOk = countSum === expectedTotal
-  if (countsOk && conservationOk && ratesOk) {
-    results.push(passed(`${id}.conservation`, `${label} 计数总和 === ${expectedTotal} 且逐键 rate = count/total ∈ [0,1]`, countSum, `${label} 计数守恒，rate 口径一致`))
-  } else {
-    const reason = !countsOk
-      ? `计数非安全整数：${offenders.join("; ")}`
-      : !conservationOk
-        ? `计数总和 ${countSum} ≠ ${expectedTotal}`
-        : `rate 口径异常：${offenders.join("; ")}`
-    results.push(failed(`${id}.conservation`, `${label} 计数总和 === ${expectedTotal} 且逐键 rate = count/total ∈ [0,1]`, countsOk ? countSum : offenders.join("; "), reason))
-  }
-  return results
-}
-
-/** 键集合 ⊆ allowed（动态键表只允许合法领域值） */
-function checkKeySubset(
-  keys: readonly string[],
-  allowed: ReadonlySet<string>,
-  id: string,
-  label: string,
-): SimulationCheckResult {
-  const illegal = keys.filter((key) => !allowed.has(key))
-  const expected = `${label} 键全部来自 ${[...allowed].join(" / ")}`
-  if (illegal.length === 0) {
-    return passed(id, expected, `键数=${keys.length}`, `${label} 键合法`)
-  }
-  return failed(id, expected, illegal.join("; "), `${label} 存在非法键`)
-}
-
-/** commit 档检查：聚合结构、计数守恒、资源边界、境界键合法性 */
+/** commit 档检查：聚合结构、计数守恒、资源边界、境界键合法性、事件键合法性、资源守恒 */
 function collectCommitChecks(result: FullLifeSimulationResult, expectedRuns: number): SimulationCheckResult[] {
   const checks: SimulationCheckResult[] = []
 
@@ -257,29 +168,25 @@ function collectCommitChecks(result: FullLifeSimulationResult, expectedRuns: num
     }
   }
 
-  return checks
-}
+  // 切片 4：事件键合法性——键必须属于生产事件 ID / Outcome 复合键全集，
+  // 非法键即使 count=0 也失败（与计数无关的结构检查）
+  checks.push(checkKeySubset(Object.keys(result.eventTotals), LIFE_EVENT_IDS, "eventTotals.keys", "事件键"))
+  checks.push(checkKeySubset(Object.keys(result.outcomeTotals), LIFE_EVENT_OUTCOME_KEYS, "outcomeTotals.keys", "Outcome 复合键"))
 
-/** 外层分组键必须恰好等于 ELEMENTS（缺组 / 多组都失败，与组内是否有样本无关） */
-function checkExactElementGroups(
-  table: Readonly<Record<string, unknown>>,
-  id: string,
-  label: string,
-): SimulationCheckResult {
-  const elementSet: ReadonlySet<string> = new Set<string>(ELEMENTS)
-  const keys = Object.keys(table)
-  const missing = ELEMENTS.filter((element) => !(element in table))
-  const extra = keys.filter((key) => !elementSet.has(key))
-  const expected = `${label} 外层键恰好为五行全集（${ELEMENTS.join("/")}）`
-  if (missing.length === 0 && extra.length === 0) {
-    return passed(id, expected, `键数=${keys.length}`, `${label} 外层键精确匹配五行`)
+  // 切片 4：按局资源守恒——checkedRuns 守恒 + 零违规（正常路径）
+  const conservation = result.resourceConservation
+  const firstViolation = conservation.violations[0]
+  if (
+    conservation.checkedRuns === expectedRuns &&
+    conservation.violationCount === 0 &&
+    conservation.violations.length === 0
+  ) {
+    checks.push(passed("resourceConservation", `checkedRuns === ${expectedRuns} 且零违规（after = before + appliedDelta、链衔接、终态一致）`, `checkedRuns=${conservation.checkedRuns}`, "资源事件链逐局守恒"))
+  } else {
+    checks.push(failed("resourceConservation", `checkedRuns === ${expectedRuns} 且零违规（after = before + appliedDelta、链衔接、终态一致）`, `checkedRuns=${conservation.checkedRuns}, violationCount=${conservation.violationCount}${firstViolation !== undefined ? `, 首条: run${firstViolation.runIndex} ${firstViolation.resource}#${firstViolation.eventIndex} ${firstViolation.reason}` : ""}`, "资源事件链存在违规"))
   }
-  return failed(
-    id,
-    expected,
-    [...(missing.length > 0 ? [`缺失 ${missing.join("/")}`] : []), ...(extra.length > 0 ? [`多出 ${extra.join("/")}`] : [])].join("; "),
-    `${label} 外层键与五行全集不符`,
-  )
+
+  return checks
 }
 
 /** balance 档追加：跨维度聚合一致性（commit 的超集） */
@@ -288,7 +195,7 @@ function collectBalanceChecks(result: FullLifeSimulationResult, expectedRuns: nu
   const realmKeys = reachableRealmKeys()
 
   // realmByElement：外层键精确 = 五行；内层境界键 ⊆ 可达节点（count=0 也失败）；组内守恒
-  checks.push(checkExactElementGroups(result.realmByElement, "realmByElement.groups", "主灵根 × 境界交叉表"))
+  checks.push(checkExactGroupKeys(result.realmByElement, ELEMENTS, "realmByElement.groups", "主灵根 × 境界交叉表"))
 
   const illegalRealmOffenders: string[] = []
   for (const element of ELEMENTS) {
@@ -342,7 +249,7 @@ function collectBalanceChecks(result: FullLifeSimulationResult, expectedRuns: nu
 
   // techniqueByMainRoot：外层键精确 = 五行；内层功法键只能是本灵根映射功法或 NO_TECHNIQUE_KEY
   // （count=0 也失败）；计数非负安全整数；与 finalTechnique 逐键交叉
-  checks.push(checkExactElementGroups(result.techniqueByMainRoot, "techniqueByMainRoot.groups", "主灵根 → 功法交叉表"))
+  checks.push(checkExactGroupKeys(result.techniqueByMainRoot, ELEMENTS, "techniqueByMainRoot.groups", "主灵根 → 功法交叉表"))
 
   const techniqueTotals = new Map<string, number>()
   const mappingOffenders: string[] = []
@@ -475,7 +382,7 @@ function collectBalanceChecks(result: FullLifeSimulationResult, expectedRuns: nu
 export function checkFullLifeResult(
   result: FullLifeSimulationResult,
   expectedRuns: number,
-  profile: SimulationCheckProfile,
+  profile: "commit" | "balance",
 ): readonly SimulationCheckResult[] {
   const checks = collectCommitChecks(result, expectedRuns)
   if (profile === "balance") {
@@ -485,8 +392,8 @@ export function checkFullLifeResult(
 }
 
 /** 跑一次 full-life 模拟并生成检查报告：passed 由全部 checks 派生 */
-export function runSimulationCheck(options: SimulationCheckOptions): SimulationCheckReport {
-  const defaults = CHECK_PROFILE_DEFAULTS[options.profile]
+export function runFullLifeCheck(options: SimulationCheckOptionsLegacy): SimulationCheckReport {
+  const defaults = CHECK_PROFILE_DEFAULTS["full-life"][options.profile]
   const runs = options.runs ?? defaults.runs
   const seed = options.seed ?? defaults.seed
   assertPositiveSafeInteger(runs, "runs")
@@ -495,11 +402,26 @@ export function runSimulationCheck(options: SimulationCheckOptions): SimulationC
   const checks = checkFullLifeResult(result, runs, options.profile)
   return {
     kind: "check",
+    target: "full-life",
     profile: options.profile,
     passed: passedFromChecks(checks),
     runs,
     seed,
     checks,
     result,
+  }
+}
+
+/**
+ * 跑一次模拟并生成检查报告（切片 4 起按 target 分发）。
+ * full-life 保持切片 3 的行为与默认参数；
+ * character-genesis 由 CharacterGenesisChecks 承载。
+ */
+export function runSimulationCheck(options: SimulationCheckOptions): SimulationCheckReport {
+  switch (options.target) {
+    case "full-life":
+      return runFullLifeCheck(options)
+    case "character-genesis":
+      return runCharacterGenesisCheck(options)
   }
 }

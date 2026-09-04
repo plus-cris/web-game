@@ -52,9 +52,9 @@ src/
 
 ### 任务：测试精简与 Simulator 验证增强
 
-> 最后更新：2026-09-04 10:55（Asia/Shanghai）
+> 最后更新：2026-09-04 12:20（Asia/Shanghai）
 > 状态：进行中
-> 当前切片：3 已完成（2026-09-04 返工加固后复验通过），待进入 4—统计迁移与复现
+> 当前切片：4 已完成并提交（主人 09-04 12:20 审核通过）；下一步切片 5
 
 **目标**
 
@@ -90,8 +90,8 @@ src/
 | --- | --- | --- | --- | --- | --- |
 | 1 | 任务归档与基线 | 归档上一轮状态并建立本轮唯一实时状态源 | 已完成 | `npm run verify`：603 tests | ed91e49 |
 | 2 | 测试结构精简 | 统一 RNG/Life/Event fixtures，收缩历史与重复测试样板 | 已完成 | 见下方切片 2 记录 | 297e7cd |
-| 3 | Simulator Check | 增加结构化 Check Result、commit/balance 档位和失败退出码 | 已完成（09-04 返工复验通过） | SimulationCheck 32/32 + SimulationValidation 17/17 + commit/balance 实跑 + 退出码实测 |  |
-| 4 | 统计迁移与复现 | 将慢速统计迁入 Simulator，并提供注册式 scan/trace | 待开始 | 投胎/世界/突破/Simulator |  |
+| 3 | Simulator Check | 增加结构化 Check Result、commit/balance 档位和失败退出码 | 已完成 | SimulationCheck 32/32 + SimulationValidation 17/17 + commit/balance 实跑 + 退出码实测（当时口径） | 41fcfae |
+| 4 | 统计迁移与复现 | 将慢速统计迁入 Simulator，并提供注册式 scan/trace | 已完成 | 三投胎文件 + CharacterGenesis 30/30 + SimulationCheck 37/37 + SimulationValidation 25/25 + genesis balance 十万局 28 项全过 + scan→trace 实测 |  |
 | 5 | CLI 与最终验收 | 统一模拟入口，执行规模、性能与覆盖复核 | 待开始 | 全量 `npm run verify` |  |
 
 **切片 2 执行记录（2026-09-03）**
@@ -127,9 +127,25 @@ src/
 - 回归测试 +10 项（小数 sum / NaN / Infinity / 负 min / 小数 totalExp / 删空组 / 多外层键 / 非法功法 count=0 / 非法境界 count=0 / 未知功法 runs=0 / 逐键局数错位）：642 → 652 tests。
 - 复验：`npm test -- SimulationCheck` 32/32、`SimulationValidation` 17/17、typecheck 0、commit 档冒烟（runs=20 seed=check-rework）退出码 0 且 19 项检查全过、正式 balance 万局实跑退出码 0 且 28 项检查全过（约 12 秒）、`npm run verify` 全绿。
 
+**切片 4 执行记录（2026-09-04）**
+
+- 统计迁移：删除三个投胎测试文件中的 4 个大循环断言（baziGenerator 10k ×1、affinity 100k ×1、reincarnation.sanity 100k ×2），职责迁入 character-genesis 检查器；单元测试保留全部精确枚举 / 公式 / 确定性 / 不可变断言（五虎遁 / 五鼠遁、六十甲子唯一性与阴阳配对、手写八字亲和度精确值、亲和度总和公式、权重表解析式守恒、CyclingIntegerRng 精确均值、deterministic replay、immutable）。
+- 迁移覆盖表：
+  - 批量四柱结构合法 → `baziStructure.valid`（commit/balance 均查；balance 100k）→ CharacterGenesisChecks.test.ts
+  - 亲和度均值 ≈330 → `affinity.average`（balance）+ `affinityTotal.constant`（commit 逐局恒 1650）→ 同上
+  - 主灵根 / 四柱地支五行 ≈20% → `mainRoot.distribution` / `branchElement.distribution`（balance）→ 同上
+  - SeededRandom.int(5,15) 均值 10 → `attributes.average`（属性 = int(5,15) 基值 + 五行修正，均衡下修正期望 0 的等价验证）→ 同上
+- 新增 Contract（Simulator 侧）：Check 联合类型扩展 `SimulationCheckTarget` + `FullLifeCheckReport / CharacterGenesisCheckReport`（target 判别）；`CHECK_THRESHOLDS` 集中声明分布容差；档位默认按 target 分层（genesis commit 2000 / balance 100000）。`CharacterGenesisSample` 最小扩展 `bazi`（生产 innate.bazi 直接投影，零额外 RNG）；`FullLifeSample` 最小扩展 `resourceEvents`（dispatch 事件流只读 ledger）。
+- 新增检查：eventTotals / outcomeTotals 键合法性（生产 LIFE_EVENT_POOLS 派生全集，非法键 count=0 也失败）；按局资源守恒（after=before+appliedDelta、链衔接、终态一致、无事件=初值；初值与上下限读生产 RESOURCE_CONFIG；聚合器内嵌观测，checkedRuns/violationCount/violations 截断 16 条）。genesis 域规则修正两处真实域假设：亲和度为 0.5 步进小数（allowFractionalValues）、先天属性与体质分组键可为负（int(5,15)+五行修正域）。
+- 新增注册式 scan/trace：`SCAN_CRITERIA` 白名单（full-life.no-technique / character-genesis.invalid-bazi-structure；判别式映射类型，字面量索引可收窄），`runSimulationScan`（达到 limit 提前停止、limit=0 不扫描、unknown criterion 报错、runs/limit 安全整数校验、match 携带 runIndex/derivedSeed/精简投影/trace 参数）+ `runSimulationTrace`（deriveSimulationSeed + 复用生产 Scenario，双场景）；`collectNoTechniqueAnomalies` 改为注册表兼容包装，不维护第二套扫描循环。CLI 入口扩展 scan/trace 模式与 check --target（默认 target=full-life 保持切片 3 兼容；scripts 重排留给切片 5）。
+- 新增 `baziStructure.ts`（Simulator 侧只读结构校验，复用生产 deriveMonthPillar/deriveHourPillar/SIXTY_JIAZI，不复制公式）与 `CheckPrimitives.ts`（两套检查器共享原语）。
+- 测试：652 → 700（+50 新增 −4 慢循环删除）；新文件 SimulationScan.test.ts 15 项、CharacterGenesisChecks.test.ts 15 项；SimulationChecks +5（事件键 / 资源守恒失败路径与零误报）；CLI +8（scan/trace 解析与执行、双 target check、默认 target 兼容）；聚合器两文件 +7（八字投影统计、注入非法八字、资源 ledger 违规与截断）。
+- 性能（实测）：全量 Vitest wall 8.59s（基线 worktree@41fcfae，652 tests）→ 3.76s（700 tests；紧随 verify 连跑复测 6.86s）；三投胎文件单跑 1.75/1.99/1.74s → 1.23/0.98/1.01s（均含 ~0.9s vitest 启动）。
+- 验证：typecheck 0；六组定向测试全绿（baziGenerator 27 / affinity 13 / reincarnation.sanity 3 / CharacterGenesis 30 / SimulationCheck 37 / SimulationValidation 25）；genesis balance 十万局实跑 28 项全过退出码 0；full-life commit 22 项 / balance 万局 31 项全过退出码 0（实跑 2.98s）；scan 冒烟（genesis 5000 局零命中 + full-life 万局 4 命中 runIndex 1214/1436/5346/7648）逐条 trace 复现相等（deathAge 72/77/73/81 与 v0.15 归档吻合）；`npm run verify` 全绿；`git diff --check` 干净。
+
 **当前下一步**
 
-- 切片 4「统计迁移与复现」：将三个慢速投胎统计测试迁入 Simulator，并提供注册式 scan/trace（投胎/世界/突破/Simulator）。
+- 切片 5「CLI 与最终验收」：统一模拟入口（check/scan/trace 并入正式 scripts 与 verify 管线的整合决策），执行规模、性能与覆盖复核。
 
 ---
 
@@ -209,7 +225,7 @@ Contracts:
 - 游戏公共 Contract 未变化（GameState / Command / DomainEvent / Save Schema / 生产表与 RNG 调用零改动）。
 
 Tests:
-- 603 → 652 tests（切片 2 净 +7；切片 3 +32 + 返工 +10）；无 skip/todo/any/弱化断言；现有 golden/balance/anomalies 行为回归测试通过。
+- 603 → 652 → 700 tests（切片 2 净 +7；切片 3 +32 + 返工 +10；切片 4 +50 新增 −4 慢循环删除）；无 skip/todo/any/弱化断言；现有 golden/balance/anomalies 行为回归测试通过。
 
 Validation:
 - `typecheck`: Passed
@@ -223,9 +239,7 @@ Validation:
 - `verify:architecture` / `verify:diff`: Passed（含于 npm run verify）
 
 Remaining:
-- 切片 4 统计迁移与复现、切片 5 CLI 与最终验收（含 check 并入 verify 的整合决策）。
-- 切片 3 改动未提交（建议信息：feat: 增加结构化模拟检查与失败退出码）。
-- 尚缺观测能力（留给切片 4，未伪造）：eventTotals 键合法性需事件 ID 全集注册表；跨局资源守恒（消耗=产出）需按局追踪。
+- 切片 5 CLI 与最终验收（含 check/scan/trace 并入正式 scripts 与 verify 管线的整合决策、npm scripts 重排与 CLI 总入口；切片 4 提交 hash 随本切片回填）。
 
 Notes:
 - 沙箱内 tsx IPC 会被系统拒绝，验证命令需在沙箱外执行。
@@ -297,7 +311,7 @@ Contracts / Tests / Validation:
 
 - 无 lint / format / CI（当前任务明确列为非目标，后续单独评估）。
 - 无存档系统：GameState 已可序列化，Save/Load 落地时需补 schema 版本与迁移测试。
-- 慢速统计测试：三个投胎统计文件占累计断言时间约 74%（当前任务切片 4 迁入 Simulator 解决）。
+- ~~慢速统计测试~~（已解决，切片 4）：三个投胎统计文件大循环已迁入 character-genesis 检查器，全量测试 8.59s → 3.76s。
 - 平衡观察项（内容迭代时复核）：声望均值偏高、同道指点触发偏多（v0.9 观察，v0.15 后未复核）。
 - scratch-*.ts 临时脚本（6 个）按约定忽略不提交，不清理。
 

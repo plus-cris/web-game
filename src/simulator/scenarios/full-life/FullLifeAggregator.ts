@@ -1,15 +1,22 @@
 import { ELEMENTS } from "../../../data/reincarnation.ts"
+import { RESOURCE_CONFIG } from "../../../data/resources.ts"
 import type { Element } from "../../../engine/CharacterProfile.ts"
 import type { SimulationAggregator } from "../../core/SimulationTypes.ts"
 import type { ResourceId } from "../../../engine/resources/resource.types.ts"
 import { addNumericValue, createNumericSummary } from "../../stats/NumericSummary.ts"
 import type { NumericSummary } from "../../stats/NumericSummary.ts"
 import type { CountRate } from "../character-genesis/CharacterGenesisTypes.ts"
-import { FULL_LIFE_DEATH_CAUSES, FULL_LIFE_RESOURCE_IDS, NO_TECHNIQUE_KEY } from "./FullLifeTypes.ts"
+import {
+  FULL_LIFE_DEATH_CAUSES,
+  FULL_LIFE_RESOURCE_IDS,
+  MAX_RESOURCE_VIOLATIONS,
+  NO_TECHNIQUE_KEY,
+} from "./FullLifeTypes.ts"
 import type {
   FullLifeSample,
   FullLifeSimulationResult,
   IntelligenceInsightEntry,
+  ResourceConservationViolation,
   TechniqueExpEntry,
 } from "./FullLifeTypes.ts"
 
@@ -84,6 +91,7 @@ function createResult(): FullLifeSimulationResult {
     finalTechnique: {},
     finalExpByTechnique: {},
     techniqueByMainRoot: createElementTechniqueRecord(),
+    resourceConservation: createConservationReport(),
   }
 }
 
@@ -94,9 +102,111 @@ function createResourceSummaries(): Record<ResourceId, NumericSummary> {
   return Object.fromEntries(entries) as Record<ResourceId, NumericSummary>
 }
 
+/**
+ * 切片 4：单局资源 ledger 守恒校验（纯读取，不做任何修正）。
+ * 初值与上下限全部读生产 RESOURCE_CONFIG，不硬编码：
+ * - 无事件：终值必须等于配置初值；
+ * - 有事件：首链 before = 配置初值；逐条 after = before + appliedDelta
+ *   且落在上下限内；链衔接（后一 before = 前一 after）；
+ *   末条 after = 终局资源值。
+ * 返回该局全部违规；正常局返回空数组。
+ */
+function checkSampleResourceConservation(
+  sample: FullLifeSample,
+  runIndex: number,
+): readonly ResourceConservationViolation[] {
+  const violations: ResourceConservationViolation[] = []
+
+  for (const resource of FULL_LIFE_RESOURCE_IDS) {
+    const definition = RESOURCE_CONFIG[resource]
+    const upper = definition.max === null ? Number.POSITIVE_INFINITY : definition.max
+    const entries = sample.resourceEvents[resource] ?? []
+    const terminal = sample.finalResources[resource]
+
+    if (entries.length === 0) {
+      if (terminal !== definition.initial) {
+        violations.push({
+          runIndex,
+          resource,
+          eventIndex: -1,
+          reason: "no-event-terminal",
+          detail: `无事件但终值 ${terminal} ≠ 配置初值 ${definition.initial}`,
+        })
+      }
+      continue
+    }
+
+    const first = entries[0]
+    if (first === undefined) {
+      throw new Error(`资源 ${resource} ledger 非空但首条缺失（不可达）`)
+    }
+    if (first.before !== definition.initial) {
+      violations.push({
+        runIndex,
+        resource,
+        eventIndex: 0,
+        reason: "chain-start",
+        detail: `首链 before ${first.before} ≠ 配置初值 ${definition.initial}`,
+      })
+    }
+
+    let previousAfter: number | null = null
+    for (let index = 0; index < entries.length; index++) {
+      const entry = entries[index]
+      if (entry === undefined) {
+        continue
+      }
+      if (previousAfter !== null && entry.before !== previousAfter) {
+        violations.push({
+          runIndex,
+          resource,
+          eventIndex: index,
+          reason: "chain-continuity",
+          detail: `before ${entry.before} ≠ 前一事件 after ${previousAfter}`,
+        })
+      }
+      if (entry.after !== entry.before + entry.appliedDelta) {
+        violations.push({
+          runIndex,
+          resource,
+          eventIndex: index,
+          reason: "balance",
+          detail: `after ${entry.after} ≠ before ${entry.before} + appliedDelta ${entry.appliedDelta}`,
+        })
+      }
+      if (!(entry.after >= definition.min && entry.after <= upper)) {
+        violations.push({
+          runIndex,
+          resource,
+          eventIndex: index,
+          reason: "bounds",
+          detail: `after ${entry.after} 越界 [${definition.min}, ${definition.max === null ? "∞" : definition.max}]`,
+        })
+      }
+      previousAfter = entry.after
+    }
+
+    if (previousAfter !== null && previousAfter !== terminal) {
+      violations.push({
+        runIndex,
+        resource,
+        eventIndex: entries.length - 1,
+        reason: "terminal-mismatch",
+        detail: `末条 after ${previousAfter} ≠ 终态资源 ${terminal}`,
+      })
+    }
+  }
+
+  return violations
+}
+
+function createConservationReport() {
+  return { checkedRuns: 0, violationCount: 0, violations: [] as ResourceConservationViolation[] }
+}
+
 export const fullLifeAggregator = {
   create: createResult,
-  add(state, sample: FullLifeSample, _context) {
+  add(state, sample: FullLifeSample, context) {
     state.total++
     addNumericValue(state.naturalLifespan, sample.naturalLifespan)
     addNumericValue(state.deathAge, sample.deathAge)
@@ -105,6 +215,14 @@ export const fullLifeAggregator = {
     addNumericValue(state.finalExp, sample.finalExp)
     addNumericValue(state.stageBreakthroughs, sample.stageBreakthroughs)
     addNumericValue(state.phaseBreakthroughs, sample.phaseBreakthroughs)
+    // 切片 4：统计循环内逐局校验资源 ledger（只读，不修正）
+    state.resourceConservation.checkedRuns++
+    for (const violation of checkSampleResourceConservation(sample, context.runIndex)) {
+      state.resourceConservation.violationCount++
+      if (state.resourceConservation.violations.length < MAX_RESOURCE_VIOLATIONS) {
+        state.resourceConservation.violations.push(violation)
+      }
+    }
     for (const [eventId, count] of Object.entries(sample.eventCounts)) {
       state.eventTotals[eventId] = (state.eventTotals[eventId] ?? 0) + count
     }

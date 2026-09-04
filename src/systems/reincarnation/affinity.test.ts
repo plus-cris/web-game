@@ -104,30 +104,11 @@ describe("统一五行亲和度（v0.12）", () => {
     expect(first).not.toBe(second)
   })
 
-  it("大样本五项亲和度均值近似对称（各 ≈ 330 = 1650/5）", () => {
-    const rng = new SeededRandom(20260902)
-    const totals: Record<keyof Affinity, number> = {
-      wood: 0,
-      fire: 0,
-      earth: 0,
-      metal: 0,
-      water: 0,
-    }
-    const sampleCount = 100_000
-
-    for (let sample = 0; sample < sampleCount; sample++) {
-      const affinity = calculateAffinity(generateBazi(rng))
-      totals.wood += affinity.wood
-      totals.fire += affinity.fire
-      totals.earth += affinity.earth
-      totals.metal += affinity.metal
-      totals.water += affinity.water
-    }
-
-    for (const key of Object.keys(totals) as (keyof typeof totals)[]) {
-      expect(Math.abs(totals[key] / sampleCount - 330)).toBeLessThan(3)
-    }
-  }, 20_000)
+  // 切片 4：原「大样本五项亲和度均值近似对称（各 ≈ 330 = 1650/5）」
+  // （100_000 次循环）已迁入 Simulator——character-genesis 检查器
+  // affinity.average（balance 档均值 ≈ 330 ± 3）与 affinityTotal.constant
+  // （每局总和恒 1650 的逐局不变式），见
+  // src/simulator/validation/CharacterGenesisChecks.ts。
 })
 
 function baziWithWoodCount(count: 3 | 4 | 5 | 6 | 7 | 8): Bazi {

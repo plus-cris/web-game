@@ -1,8 +1,10 @@
 import { createNewGame } from "../../../systems/genesis/createNewGame.ts"
 import { GameEngine } from "../../../engine/GameEngine.ts"
 import type { DomainEvent } from "../../../engine/DomainEvent.ts"
+import type { ResourceId } from "../../../engine/resources/resource.types.ts"
 import type { SimulationScenario } from "../../core/SimulationTypes.ts"
-import type { FullLifeConfig, FullLifeSample } from "./FullLifeTypes.ts"
+import { FULL_LIFE_RESOURCE_IDS } from "./FullLifeTypes.ts"
+import type { FullLifeConfig, FullLifeSample, ResourceLedgerEntry } from "./FullLifeTypes.ts"
 
 /**
  * 循环安全上限默认值：动态寿元下循环只认 player.life.status，
@@ -33,6 +35,28 @@ function tallyEvents(events: readonly DomainEvent[], tally: LifeTally): void {
       tally.stageBreakthroughs++
     } else if (event.type === "cultivation.phase_advanced") {
       tally.phaseBreakthroughs++
+    }
+  }
+}
+
+/**
+ * 切片 4：从 dispatch 事件流提取 resource.changed 只读 ledger。
+ * 纯投影——不修改事件、不改变结算，逐资源保持发生顺序；
+ * 按需建键（缺键 = 该资源本局无事件）。
+ */
+function extractResourceLedger(
+  events: readonly DomainEvent[],
+  ledger: Partial<Record<ResourceId, ResourceLedgerEntry[]>>,
+): void {
+  for (const event of events) {
+    if (event.type === "resource.changed") {
+      const entries = ledger[event.resource] ?? (ledger[event.resource] = [])
+      entries.push({
+        before: event.before,
+        requestedDelta: event.requestedDelta,
+        appliedDelta: event.appliedDelta,
+        after: event.after,
+      })
     }
   }
 }
@@ -74,11 +98,13 @@ export const fullLifeScenario: SimulationScenario<FullLifeConfig, FullLifeSample
       stageBreakthroughs: 0,
       phaseBreakthroughs: 0,
     }
+    const resourceLedger: Partial<Record<ResourceId, ResourceLedgerEntry[]>> = {}
 
     let finalState = engine.currentState
     for (let year = 0; year < maxYears; year++) {
       const advance = engine.dispatch({ type: "time.advance", amount: 1 })
       tallyEvents(advance.events, tally)
+      extractResourceLedger(advance.events, resourceLedger)
       finalState = advance.state
       if (finalState.player.life.status === "dead") {
         break
@@ -86,6 +112,7 @@ export const fullLifeScenario: SimulationScenario<FullLifeConfig, FullLifeSample
 
       const attempt = engine.dispatch({ type: "cultivation.breakthrough" })
       tallyEvents(attempt.events, tally)
+      extractResourceLedger(attempt.events, resourceLedger)
       finalState = attempt.state
       if (finalState.player.life.status === "dead") {
         break
@@ -123,6 +150,13 @@ export const fullLifeScenario: SimulationScenario<FullLifeConfig, FullLifeSample
       finalResources: { ...finalState.player.acquired.resources },
       // v0.15：终局主修功法（null = 一生未得传功法）
       finalActiveTechniqueId: finalState.player.acquired.techniques.activeTechniqueId,
+      // 切片 4：本局 resource.changed 只读 ledger（数组拷贝防共享引用）
+      resourceEvents: Object.fromEntries(
+        Object.entries(resourceLedger).map(([resource, entries]) => [
+          resource,
+          entries === undefined ? [] : [...entries],
+        ]),
+      ),
     }
   },
 }

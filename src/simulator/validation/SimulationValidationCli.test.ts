@@ -70,9 +70,10 @@ describe("parseSimulationValidationArgs（check 模式）", () => {
     expect(() => parseSimulationValidationArgs(["check", "--profile", "strict"])).toThrow(
       /必须是 commit 或 balance/,
     )
-    expect(() => parseSimulationValidationArgs(["check", "--profile"])).toThrow(/缺少数值/)
+    // --profile 是字符串旗标：缺值报「缺少取值」（数值旗标才报「缺少数值」）
+    expect(() => parseSimulationValidationArgs(["check", "--profile"])).toThrow(/缺少取值/)
     expect(() => parseSimulationValidationArgs(["check", "--profile", "--runs"])).toThrow(
-      /缺少数值/,
+      /缺少取值/,
     )
     expect(() => parseSimulationValidationArgs(["golden", "--profile", "commit"])).toThrow(
       /仅在 check 模式/,
@@ -125,6 +126,7 @@ describe("resolveSimulationExitCode（退出码判定）", () => {
     const { result } = runFullLifeSimulation({ runs: 3, seed: "exit-fixture" })
     const goodReport: SimulationCheckReport = {
       kind: "check",
+      target: "full-life",
       profile: "commit",
       runs: 3,
       seed: "exit-fixture",
@@ -152,5 +154,120 @@ describe("resolveSimulationExitCode（退出码判定）", () => {
     expect(resolveSimulationExitCode(null)).toBe(0)
     expect(resolveSimulationExitCode(undefined)).toBe(0)
     expect(resolveSimulationExitCode("not-a-report")).toBe(0)
+  })
+})
+
+describe("parseSimulationValidationArgs（scan / trace 模式，切片 4）", () => {
+  it("scan 解析 --criterion / --runs / --seed / --limit", () => {
+    const options = parseSimulationValidationArgs([
+      "scan",
+      "--criterion",
+      "character-genesis.invalid-bazi-structure",
+      "--runs",
+      "20",
+      "--seed",
+      "scan-cli",
+      "--limit",
+      "4",
+    ])
+    expect(options.mode).toBe("scan")
+    expect(options.criterion).toBe("character-genesis.invalid-bazi-structure")
+    expect(options.runs).toBe(20)
+    expect(options.seed).toBe("scan-cli")
+    expect(options.limit).toBe(4)
+  })
+
+  it("scan 缺 criterion、白名单外判据、其他模式使用 --criterion 均报错", () => {
+    expect(() => parseSimulationValidationArgs(["scan", "--runs", "5"])).toThrow(/--criterion/)
+    expect(() =>
+      parseSimulationValidationArgs(["scan", "--criterion", "user.expression"]),
+    ).toThrow(/--criterion 必须是注册判据/)
+    expect(() =>
+      parseSimulationValidationArgs(["check", "--criterion", "full-life.no-technique"]),
+    ).toThrow(/--criterion 仅在 scan 模式/)
+  })
+
+  it("trace 解析 --scenario / --run-index / --seed", () => {
+    const options = parseSimulationValidationArgs([
+      "trace",
+      "--scenario",
+      "character-genesis",
+      "--run-index",
+      "3",
+      "--seed",
+      "trace-cli",
+    ])
+    expect(options.mode).toBe("trace")
+    expect(options.scenario).toBe("character-genesis")
+    expect(options.runIndex).toBe(3)
+    expect(options.seed).toBe("trace-cli")
+  })
+
+  it("trace 缺 scenario / run-index、负 run-index、白名单外场景均报错", () => {
+    expect(() => parseSimulationValidationArgs(["trace", "--run-index", "0"])).toThrow(/--scenario/)
+    expect(() =>
+      parseSimulationValidationArgs(["trace", "--scenario", "full-life"]),
+    ).toThrow(/--run-index/)
+    expect(() =>
+      parseSimulationValidationArgs(["trace", "--scenario", "full-life", "--run-index", "-1"]),
+    ).toThrow(/--run-index 必须为非负整数/)
+    expect(() =>
+      parseSimulationValidationArgs(["trace", "--scenario", "life", "--run-index", "0"]),
+    ).toThrow(/--scenario 必须是/)
+  })
+})
+
+describe("runSimulationValidation（scan / trace / 双 target check 执行，切片 4）", () => {
+  it("scan 返回注册判据报告（生产链零命中）", () => {
+    const report = runSimulationValidation({
+      mode: "scan",
+      criterion: "character-genesis.invalid-bazi-structure",
+      runs: 20,
+      seed: "scan-run-cli",
+      limit: 4,
+    }) as { kind: string; scannedRuns: number; matches: unknown[]; criterionId: string }
+    expect(report.kind).toBe("scan")
+    expect(report.criterionId).toBe("character-genesis.invalid-bazi-structure")
+    expect(report.scannedRuns).toBe(20)
+    expect(report.matches).toEqual([])
+  })
+
+  it("trace 返回单局样本（derivedSeed 与 runIndex 回显）", () => {
+    const report = runSimulationValidation({
+      mode: "trace",
+      scenario: "character-genesis",
+      runIndex: 3,
+      seed: "trace-run-cli",
+    }) as {
+      kind: string
+      scenarioId: string
+      masterSeed: string
+      runIndex: number
+      derivedSeed: number
+      sample: { mainRootElement: string }
+    }
+    expect(report.kind).toBe("trace")
+    expect(report.scenarioId).toBe("character-genesis")
+    expect(report.masterSeed).toBe("trace-run-cli")
+    expect(report.runIndex).toBe(3)
+    expect(Number.isSafeInteger(report.derivedSeed)).toBe(true)
+    expect(typeof report.sample.mainRootElement).toBe("string")
+  })
+
+  it("check 模式 --target character-genesis 返回对应报告且通过", () => {
+    const report = runSimulationValidation({
+      mode: "check",
+      target: "character-genesis",
+      profile: "commit",
+      runs: 30,
+      seed: "cli-genesis-check",
+    }) as SimulationCheckReport
+    expect(report.target).toBe("character-genesis")
+    expect(report.passed).toBe(true)
+  })
+
+  it("check 默认 target 仍为 full-life（切片 3 行为兼容）", () => {
+    const report = runSimulationValidation({ mode: "check", runs: 3, seed: "cli-default-target" }) as SimulationCheckReport
+    expect(report.target).toBe("full-life")
   })
 })

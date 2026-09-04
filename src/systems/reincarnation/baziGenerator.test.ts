@@ -55,20 +55,9 @@ describe("八字生成", () => {
     }
   })
 
-  it("批量生成的四柱结构始终合法", () => {
-    const legalPillars = new Set(SIXTY_JIAZI.map(({ stem, branch }) => `${stem}${branch}`))
-    const rng = new SeededRandom(20260901)
-
-    for (let index = 0; index < 10_000; index++) {
-      const bazi = generateBazi(rng)
-      expect(legalPillars.has(`${bazi.year.stem}${bazi.year.branch}`)).toBe(true)
-      expect(legalPillars.has(`${bazi.month.stem}${bazi.month.branch}`)).toBe(true)
-      expect(legalPillars.has(`${bazi.day.stem}${bazi.day.branch}`)).toBe(true)
-      expect(legalPillars.has(`${bazi.hour.stem}${bazi.hour.branch}`)).toBe(true)
-      expect(bazi.month).toEqual(deriveMonthPillar(bazi.year.stem, bazi.month.branch))
-      expect(bazi.hour).toEqual(deriveHourPillar(bazi.day.stem, bazi.hour.branch))
-    }
-  }, 20_000)
+  // 切片 4：原「批量生成的四柱结构始终合法」（10_000 次循环）已迁入
+  // Simulator——character-genesis 检查器 baziStructure.valid（balance 档
+  // 100_000 局逐局校验，见 src/simulator/validation/CharacterGenesisChecks.ts）。
 
   it("同一 seed 生成完全相同的八字序列", () => {
     const first = new SeededRandom(42)
