@@ -118,6 +118,9 @@ export function parseSimulationValidationArgs(
         break
       }
       case "--life-seed":
+        if (mode !== "golden") {
+          throw new Error(`--life-seed 仅在 golden 模式下可用，当前模式 ${mode}`)
+        }
         lifeSeed = parseSafeInteger(args[index + 1], "--life-seed")
         index++
         break

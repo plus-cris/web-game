@@ -7,15 +7,18 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "verify": "npm run typecheck && npm test && npm run verify:architecture && npm run verify:diff",
+    "verify": "npm run typecheck && npm test && npm run verify:architecture && npm run verify:simulation && npm run verify:diff",
     "verify:architecture": "tsx src/verify-architecture.ts",
+    "verify:simulation": "tsx src/verify-simulation.ts",
     "verify:diff": "git diff --check && git diff --cached --check",
     "demo": "tsx src/demo.ts",
     "simulate": "tsx src/simulate.ts",
     "simulate:golden": "tsx src/validate-simulation.ts golden",
     "simulate:balance": "tsx src/validate-simulation.ts balance",
     "simulate:anomalies": "tsx src/validate-simulation.ts anomalies",
-    "simulate:check": "tsx src/validate-simulation.ts check"
+    "simulate:check": "tsx src/validate-simulation.ts check",
+    "simulate:scan": "tsx src/validate-simulation.ts scan",
+    "simulate:trace": "tsx src/validate-simulation.ts trace"
   },
   "devDependencies": {
     "@types/node": "^26.4.0",

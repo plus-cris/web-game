@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs"
-import { relative, resolve } from "node:path"
+import { relative, resolve, posix } from "node:path"
 import ts from "typescript"
 
 export interface ArchitectureViolation {
@@ -9,7 +9,7 @@ export interface ArchitectureViolation {
   readonly message: string
 }
 
-const ENGINE_ROOTS = ["src/engine/", "src/systems/", "src/data/"] as const
+const ENGINE_ROOTS = ["src/core/", "src/modules/", "src/engine/", "src/systems/", "src/data/"] as const
 
 function isEngineLayer(file: string): boolean {
   return ENGINE_ROOTS.some((root) => file.startsWith(root))
@@ -49,6 +49,20 @@ export function inspectSourceText(file: string, sourceText: string): Architectur
   const productionFile = !file.endsWith(".test.ts") && !file.endsWith(".test.tsx")
 
   const visit = (node: ts.Node): void => {
+    // Core 只依赖自身协议与基础设施；类型导入、转导出和动态导入同样受约束。
+    const dependency =
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) ? node.moduleSpecifier :
+        ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
+          ? node.arguments[0] : undefined
+    if (file.startsWith("src/core/") && productionFile && dependency !== undefined) {
+      const moduleName = ts.isStringLiteral(dependency) ? dependency.text : null
+      const target = moduleName?.startsWith(".")
+        ? posix.normalize(posix.join(posix.dirname(file), moduleName)) : null
+      if (target === null || !target.startsWith("src/core/")) {
+        violations.push(violation(sourceFile, node, "core-neutrality", "Core 只能依赖自身公开协议与基础设施，不能导入游戏规则或外部运行环境"))
+      }
+    }
+
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
       const moduleName = node.moduleSpecifier.text
       if (engineLayer && (moduleName === "react" || moduleName.startsWith("react/"))) {

@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process"
+import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import {
   DEFAULT_CHECK_PROFILE,
@@ -269,5 +271,97 @@ describe("runSimulationValidation（scan / trace / 双 target check 执行，切
   it("check 默认 target 仍为 full-life（切片 3 行为兼容）", () => {
     const report = runSimulationValidation({ mode: "check", runs: 3, seed: "cli-default-target" }) as SimulationCheckReport
     expect(report.target).toBe("full-life")
+  })
+})
+
+describe("CLI 参数矩阵收口（切片 5）", () => {
+  const MODES = ["golden", "balance", "anomalies", "check", "scan", "trace"] as const
+  const MODE_SPECIFIC_FLAGS: ReadonlyArray<{
+    readonly flag: readonly string[]
+    readonly host: (typeof MODES)[number]
+  }> = [
+    { flag: ["--life-seed", "1"], host: "golden" },
+    { flag: ["--target", "full-life"], host: "check" },
+    { flag: ["--profile", "commit"], host: "check" },
+    { flag: ["--criterion", "full-life.no-technique"], host: "scan" },
+    { flag: ["--scenario", "full-life"], host: "trace" },
+    { flag: ["--run-index", "0"], host: "trace" },
+  ]
+
+  it("模式专属参数在全部非宿主模式下明确报错", () => {
+    for (const { flag, host } of MODE_SPECIFIC_FLAGS) {
+      for (const mode of MODES) {
+        if (mode === host) {
+          continue
+        }
+        expect(() => parseSimulationValidationArgs([mode, ...flag])).toThrow(
+          new RegExp(`${flag[0]} 仅在 ${host} 模式`),
+        )
+      }
+    }
+  })
+
+  it("check 模式 --target 白名单外取值明确报错", () => {
+    expect(() => parseSimulationValidationArgs(["check", "--target", "life"])).toThrow(
+      /--target 必须是 full-life 或 character-genesis/,
+    )
+  })
+
+  it("各模式 runs=0 / 负数在执行层以 RangeError 明确报错", () => {
+    expect(() => runSimulationValidation({ mode: "golden", runs: 0 })).toThrow(/正安全整数/)
+    expect(() => runSimulationValidation({ mode: "balance", runs: -5 })).toThrow(/正安全整数/)
+    expect(() => runSimulationValidation({ mode: "check", runs: 0, seed: "s" })).toThrow(/正安全整数/)
+    expect(() => runSimulationValidation({ mode: "scan", criterion: "full-life.no-technique", runs: 0 })).toThrow(/正安全整数/)
+    expect(() => runSimulationValidation({ mode: "anomalies", runs: 0 })).toThrow(/正安全整数/)
+  })
+
+  it("limit 负数在执行层以 RangeError 明确报错", () => {
+    expect(() =>
+      runSimulationValidation({ mode: "anomalies", runs: 1, limit: -1 }),
+    ).toThrow(/非负安全整数/)
+    expect(() =>
+      runSimulationValidation({ mode: "scan", criterion: "full-life.no-technique", runs: 1, limit: -1 }),
+    ).toThrow(/非负安全整数/)
+  })
+
+  it("trace runIndex 超出 32 位合法域在执行层明确报错", () => {
+    expect(() =>
+      runSimulationValidation({ mode: "trace", scenario: "full-life", runIndex: 0x1_0000_0000, seed: "s" }),
+    ).toThrow(/runIndex 必须为非负安全整数/)
+  })
+})
+
+describe("validate-simulation.ts 进程级退出码（切片 5）", () => {
+  const repoRoot = fileURLToPath(new URL("../../..", import.meta.url))
+
+  function runCli(args: readonly string[]) {
+    return spawnSync("npx", ["tsx", "src/validate-simulation.ts", ...args], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    })
+  }
+
+  it("参数错误 ⇒ stderr 报错 + 退出码 2", () => {
+    const result = runCli(["check", "--runs", "0"])
+    expect(result.status).toBe(2)
+    expect(result.stderr).toMatch(/正安全整数/)
+  })
+
+  it("check 通过 ⇒ stdout JSON + 退出码 0", () => {
+    const result = runCli(["check", "--target", "full-life", "--profile", "commit", "--runs", "20", "--seed", "cli-spawn-check"])
+    expect(result.status).toBe(0)
+    expect((JSON.parse(result.stdout) as unknown as { kind: string }).kind).toBe("check")
+  })
+
+  it("scan 正常输出 ⇒ 退出码 0", () => {
+    const result = runCli(["scan", "--criterion", "full-life.no-technique", "--runs", "30", "--seed", "cli-spawn-scan", "--limit", "1"])
+    expect(result.status).toBe(0)
+    expect((JSON.parse(result.stdout) as unknown as { kind: string }).kind).toBe("scan")
+  })
+
+  it("trace 正常输出 ⇒ 退出码 0", () => {
+    const result = runCli(["trace", "--scenario", "character-genesis", "--run-index", "0", "--seed", "cli-spawn-trace"])
+    expect(result.status).toBe(0)
+    expect((JSON.parse(result.stdout) as unknown as { kind: string }).kind).toBe("trace")
   })
 })

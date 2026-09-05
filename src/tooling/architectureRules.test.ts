@@ -2,6 +2,26 @@ import { describe, expect, it } from "vitest"
 import { inspectSourceText } from "./architectureRules.ts"
 
 describe("inspectSourceText", () => {
+  it("Core 禁止通过导入、类型引用或转导出耦合游戏模块与旧引擎", () => {
+    const source = [
+      'import { LifeModule } from "../../modules/life/index.ts"',
+      'import type { GameState } from "../../engine/GameState.ts"',
+      'export { data } from "../../data/life.ts"',
+      'const load = () => import("../../app/createGameRuntime.ts")',
+    ].join("\n")
+    expect(inspectSourceText("src/core/runtime/Module.ts", source).map((item) => item.rule))
+      .toEqual(["core-neutrality", "core-neutrality", "core-neutrality", "core-neutrality"])
+    expect(inspectSourceText("src/core/runtime/Module.test.ts", source)).toEqual([])
+  })
+
+  it("Core 允许自身协议依赖，确定性规则覆盖新目录", () => {
+    expect(inspectSourceText("src/core/runtime/Module.ts", 'import { issueCommand } from "../contracts/index.ts"')).toEqual([])
+    for (const file of ["src/core/clock/Module.ts", "src/modules/life/Module.ts"]) {
+      expect(inspectSourceText(file, "Math.random(); Date.now(); performance.now()").map((item) => item.rule))
+        .toEqual(["deterministic-engine", "deterministic-engine", "deterministic-engine"])
+    }
+  })
+
   it("允许核心层在注释中说明禁用 API，不产生文本误报", () => {
     expect(
       inspectSourceText("src/engine/example.ts", "// 禁止 Math.random() 与 window\nexport const x = 1"),
