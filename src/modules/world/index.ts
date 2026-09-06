@@ -8,3 +8,6 @@ export type { QiConcentrationId, WorldBackgroundId, WorldState } from "./StateSc
 export { worldGenerate } from "./Command.ts"
 export type { WorldEvent } from "./Events.ts"
 export { worldStateQuery } from "./Query.ts"
+
+export type { WorldTablesConfig } from "../../engine/world/world.types.ts"
+export { validateWorldTables } from "../../systems/world/validateWorldTables.ts"

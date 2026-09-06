@@ -9,3 +9,6 @@ export { rngChance, rngInt, rngNext, rngSeed } from "./Command.ts"
 export type { RngChancePayload, RngIntPayload, RngSeedPayload } from "./Command.ts"
 export { rngStateQuery } from "./Query.ts"
 export type { RngEvent } from "./Events.ts"
+
+export type { RandomSource } from "../../engine/rng/RandomSource.ts"
+export { weightedPick } from "../../engine/rng/weightedPick.ts"

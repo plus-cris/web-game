@@ -1,3 +1,5 @@
+import { applyCultivationEvent } from "../modules/cultivation/index.ts"
+import { recordLifeEvent } from "../modules/life-events/index.ts"
 import type { GameState } from "./GameState.ts"
 import type { DomainEvent } from "./DomainEvent.ts"
 
@@ -28,40 +30,9 @@ export function applyEvent(state: GameState, event: DomainEvent): GameState {
         },
       }
     case "cultivation.gained":
-      return {
-        ...state,
-        player: {
-          ...state.player,
-          cultivation: {
-            ...state.player.cultivation,
-            exp: state.player.cultivation.exp + event.amount,
-          },
-        },
-      }
     case "cultivation.phase_advanced":
-      return {
-        ...state,
-        player: {
-          ...state.player,
-          cultivation: {
-            ...state.player.cultivation,
-            stage: event.stage,
-            phase: event.toPhase,
-          },
-        },
-      }
     case "cultivation.stage_advanced":
-      return {
-        ...state,
-        player: {
-          ...state.player,
-          cultivation: {
-            ...state.player.cultivation,
-            stage: event.toStage,
-            phase: event.toPhase,
-          },
-        },
-      }
+      return { ...state, player: { ...state.player, cultivation: applyCultivationEvent(state.player.cultivation, event) } }
     case "resource.changed":
       // 只按事件携带的 after 写入，不重新计算截断规则——
       // 结算发生在 resolveEffect（含注入配置），事件是不可变事实
@@ -101,21 +72,8 @@ export function applyEvent(state: GameState, event: DomainEvent): GameState {
           },
         },
       }
-    case "life_event.triggered": {
-      const previous = state.eventHistory.occurrences[event.eventId]
-      return {
-        ...state,
-        eventHistory: {
-          occurrences: {
-            ...state.eventHistory.occurrences,
-            [event.eventId]: {
-              count: (previous?.count ?? 0) + 1,
-              lastTriggeredAt: state.time.year,
-            },
-          },
-        },
-      }
-    }
+    case "life_event.triggered":
+      return { ...state, eventHistory: recordLifeEvent(state.eventHistory, event.eventId, state.time.year) }
     case "technique.learned": {
       // 只依据事件字段落地，不查功法表：knownTechniqueIds 幂等不重复插入；
       // becameActive 且当前无主修 ⇒ 设为该功法，已有主修不覆盖。

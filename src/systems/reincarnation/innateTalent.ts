@@ -1,24 +1,2 @@
-import { TALENT_SAME_ELEMENT_COUNT } from "../../data/reincarnation.ts"
-import { getBaziElements } from "./bazi.ts"
-import { getStemElement } from "./elements.ts"
-import type {
-  Bazi,
-  InnateTalent,
-  InnateTalentEvaluation,
-} from "./model.ts"
-
-export function evaluateInnateTalent(bazi: Bazi): InnateTalentEvaluation {
-  const mainRootElement = getStemElement(bazi.day.stem)
-  const sameElementCount = getBaziElements(bazi)
-    .filter((element) => element === mainRootElement)
-    .length
-
-  let innateTalent: InnateTalent = { rarity: "NONE" }
-  if (sameElementCount >= TALENT_SAME_ELEMENT_COUNT.SSR) {
-    innateTalent = { rarity: "SSR", element: mainRootElement }
-  } else if (sameElementCount === TALENT_SAME_ELEMENT_COUNT.SR) {
-    innateTalent = { rarity: "SR", element: mainRootElement }
-  }
-
-  return { sameElementCount, innateTalent }
-}
+/** 旧路径兼容；规则唯一实现在 rebirth。 */
+export * from "../../modules/rebirth/index.ts"

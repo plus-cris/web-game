@@ -1,9 +1,3 @@
-/**
- * modules/reincarnation 唯一公开出口：只导出 Public API 与注册入口，
- * 不导出内部实现细节。
- */
-export { ReincarnationModule } from "./Module.ts"
-export type { ReincarnationState } from "./StateSchema.ts"
-export { reincarnationReincarnate } from "./Command.ts"
-export type { ReincarnationEvent } from "./Events.ts"
-export type { ReincarnationQuery } from "./Query.ts"
+/** 旧模块入口兼容；实现归 rebirth。 */
+export { RebirthModule as ReincarnationModule, reincarnationReincarnate } from "../rebirth/index.ts"
+export type { RebirthState as ReincarnationState, RebirthEvent as ReincarnationEvent, RebirthQuery as ReincarnationQuery } from "../rebirth/index.ts"

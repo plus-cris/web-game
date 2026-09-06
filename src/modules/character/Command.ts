@@ -1,5 +1,5 @@
-import { defineCommand } from "../../core/contracts/command.ts"
-import type { CharacterInnateProfile } from "../../engine/CharacterProfile.ts"
+import { defineCommand } from "../../core/index.ts"
+import type { CharacterInnateProfile } from "./Profile.ts"
 
 /**
  * Character Module 对外命令。

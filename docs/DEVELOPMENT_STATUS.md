@@ -15,6 +15,42 @@
 
 ## In Progress
 
+### Cultivation 修炼模块重构（Completed，2026-09-06）
+
+- **Domain / Owner**：`systems/cultivation` 的突破、效率、倍率派生与校验，以及 `engine/cultivation` 的修为结算迁入 `modules/cultivation`；Cultivation 唯一拥有 stage / phase / exp。外部状态经注入 Public Query 读取，RNG 经 RNG Owner 命令消费。
+- **Implemented**：完整 Module / StateSchema / Command / Events / Query / index 范式；配置唯一来源为 `data/module/cultivation`。新增初始化、修为增益、突破命令与状态、倍率查询；状态及配置复制冻结，恢复校验、累计溢出检查、终局门控与结算重入保护。旧路径保留薄转导出，旧 reducer 委托同一 `applyCultivationEvent`，Simulator 继续复用生产规则。
+- **Contract / Compatibility**：`cultivation.initialize` 按配置入口初始化；`cultivation.add` 接收 baseAmount，查询最新倍率后恰好结算一次；`cultivation.breakthrough` 无参数，每次至多推进一阶。终局突破拒绝、终局增益效果忽略。事件形状及键序、合法输入数值、默认随机消费序、Tick、Save 字段、DSL 均不变；新 Owner 快照不能经引用修改。旧完整 GameState 策略经泛型兼容，新 Owner 策略使用修炼只读投影。
+- **Tests / Validation**：新增 11 项 Owner 回归，覆盖初始化、拒绝原引用、大小境界 RNG、失败 / 顶点、恢复与配置隔离、动态主修倍率、事件落地顺序、终局、溢出、重入和配置冻结。最终 `npm run verify` 在常规环境实跑通过：**866 tests / 80 文件全绿**，含 typecheck、architecture、双目标 simulation gate 与 diff check。沙箱原有 tsx `uv_os_get_passwd ENOMEM` 导致 4 项 CLI 测试失败，常规环境保留原断言重跑通过。
+- **Regression**：golden eventHash `408895da86aa1b8e6b515f659d5ffa4d3b1fea72a2d23f5577878dbe61cbf98d`、eventCount 452、寿元 76 不变；万局 balance（`--runs 10000 --seed technique-v015`）寿元 sum 800142 / avg 80.0142、境界 6405 / 3286 / 293 / 16、修为 sum 13699469、突破 sum 10000、资源守恒违规 0，均与基线一致。
+- **Remaining Issues**：本模块范围完成。功法数据契约暂由 `engine/techniques/index.ts` 公开出口提供；Techniques / Flags Owner、完整 Runtime 玩法装配及旧全局 reducer 删除仍属整体迁移后续切片。未宣称新 Runtime 已覆盖整局玩法。接入说明见 `src/modules/cultivation/README.md`。
+
+### Rebirth 命格生成模块重构（Completed，2026-09-06）
+
+- **Domain / Owner**：将 `systems/reincarnation` 的八字、五行、亲和、天赋和属性生成规则迁入 `modules/rebirth`。Rebirth 无持久状态；命格由 Character 保存，随机流由 RNG 拥有。新模块只依赖 Core / Character / RNG 公开入口。
+- **Implemented**：完整 Module / StateSchema / Command / Events / Query / index 范式；配置唯一来源迁至 `data/module/rebirth`。Runtime 与 Genesis 使用 `RebirthModule` / `rebirth.reincarnate`，旧生产 Genesis 与 Simulator 的八字查询使用新公开入口；BusRandomSource 接受 ModuleBus 协议。旧 systems、modules/reincarnation 与数据入口保留薄兼容转导出，无重复规则。
+- **Contract / Compatibility**：新命令 `rebirth.reincarnate`，无参数，返回 `RebirthResult`；旧命令 `reincarnation.reincarnate` 继续委托同一实现。显式声明无 State / Event / 总线 Query，提供公开纯派生查询及注入 RNG 的生成 API。保持四次 next → 五次 int 的消费顺序、返回字段键序，无 Tick、Save Schema、DSL 或数值变更。
+- **Tests / Validation**：新增 4 项回归，锁定迁移前 seed=314159 的完整 JSON 与 RNG 终态 -695462708、随机调用序、新旧命令交替同流且零事件、Character Owner 隔离。定向 86 tests 全绿；`npm run verify` 在常规执行环境实跑通过：**855 tests / 79 文件全绿**，含 typecheck、architecture、双目标 simulation gate 和 diff check。沙箱 tsx 有既有 `uv_os_get_passwd ENOMEM` 限制。
+- **Regression**：通过 `node --experimental-transform-types src/validate-simulation.ts golden` 与 `balance --runs 10000 --seed technique-v015` 实跑：golden eventHash `408895da86aa1b8e6b515f659d5ffa4d3b1fea72a2d23f5577878dbe61cbf98d`、eventCount 452、寿元 76 不变；万局寿元 sum 800142 / avg 80.0142，境界 6405 / 3286 / 293 / 16，修为 sum 13699469，突破 sum 10000，资源守恒违规 0，均与基线一致。
+- **Remaining Issues**：本模块范围完成；旧路径待整体切片 5 清理，完整 Runtime 玩法接线仍属整体迁移范围。新旧模块类别名不可同时注册。接口说明见 `src/modules/rebirth/README.md`。
+
+### LifeEvents 人生事件模块重构（Completed，2026-09-06）
+
+- **Domain / Owner**：`systems/life-events` 的规则迁入 `modules/life-events`，LifeEvents 唯一拥有事件历史；外部条件投影与效果结算分别经注入的 Public Query / Command，RNG 经 RNG Owner 命令。模块不依赖旧 Engine、System 或其他模块内部文件。
+- **Implemented**：完整 Module / StateSchema / Command / Events / Query / index 范式；调度、Outcome、条件 DSL、属性检定、内容校验统一归模块，事件表迁入 `data/module/life-events`。历史复制冻结、restore 校验、死亡后零消耗与结算重入保护。旧路径仅保留兼容转导出及 GameState 适配；旧 reducer 的历史分支委托同一落地规则，Simulator 与新模块复用唯一调度实现。
+- **Contract / Compatibility**：新增 `life_events.resolve_tick`、`life_events.state`；事实事件名称、字段键序、存档字段、内容数值、Tick 与 RNG 口径不变。默认订阅 `time.advanced`，需在 Character 后注册；手动编排可关闭订阅。历史类型现在只读，快照冻结；直接改历史引用不再受支持。跨 Owner 效果必须通过同步 Command 落地，不能依赖嵌套 Event 队列。
+- **Tests / Validation**：新增 10 项模块回归，覆盖最新状态顺序结算、Outcome 读取本次历史、整局逐 Tick 事件 / 状态 / RNG 对照、终局截断、restore 隔离 / 冷却 / 限次、配置复制 / 校验、时钟订阅和重入。`npm run verify` 实跑通过：**851 tests / 78 文件全绿**，含 typecheck、architecture、双目标 simulation gate 与 diff check。沙箱下 4 项 CLI 子进程测试因 tsx `uv_os_get_passwd ENOMEM` 失败，常规环境原断言重跑全通过。
+- **Regression**：golden eventHash `408895da86aa1b8e6b515f659d5ffa4d3b1fea72a2d23f5577878dbe61cbf98d`、eventCount 452、寿元 76 完全一致；万局 balance（`--runs 10000 --seed technique-v015`）寿元 sum 800142 / avg 80.0142，境界 6405 / 3286 / 293 / 16，修为 sum 13699469，突破 sum 10000，资源守恒违规 0，均无漂移。
+- **Remaining Issues**：本模块范围完成；Cultivation / Flags Owner 尚未就绪，完整 `createGameRuntime` 接线及旧 EffectResolver / 全局 reducer 删除继续留整体切片 4–5。本次不宣称新 Runtime 已覆盖完整玩法。注入契约、同步结算要求与兼容范围见 `src/modules/life-events/README.md`。
+
+### Character 属性模块重构（Completed，2026-09-06）
+
+- **Domain / Owner**：`systems/character` 属性规则并入 `modules/character`，Character 唯一拥有 id / age / innate 与属性聚合规则；境界仅作为查询上下文，派生属性不持久化。
+- **Implemented**：迁移聚合、配置校验、角色资料与属性类型到 Character；新增 `character.attributes` 和公开纯查询，接入 `GameModule` / `ModuleBus`；配置唯一来源迁至 `data/module/character`。旧函数、类型和数据路径保留薄适配，旧测试继续覆盖相同规则。初始化 / restore 输入复制冻结，防止外部别名修改 Owner 状态。
+- **Contract / Compatibility**：新增属性 Query 和构造期 stats 配置注入；快照现在深冻结，禁止经引用写状态。合法输入的聚合顺序、下限、事件和 RNG 口径不变，无 Save 字段或 DSL 变更。修炼 Owner 尚未迁移，境界暂由调用方显式传入。旧全局 reducer 保留至整体切片 5。
+- **Tests / Validation**：新增 5 项公开查询与状态隔离回归，`npm run verify` 实跑通过：**841 tests / 77 文件全绿**，含 typecheck、architecture、双目标 simulation gate、diff check。安装锁文件依赖后，在常规执行环境通过验证（沙箱 tsx 读取系统用户信息失败）。修正既有 CLI 测试在 Windows 下直接 spawn npx 无法启动的问题，改用当前 Node + `--import tsx`，保留全部退出码与输出断言。Genesis 通过 Character Public Query 返回已接收的命格，保持原有引用一致性测试。
+- **Regression**：`npm run simulate:golden` eventHash `408895da86aa1b8e6b515f659d5ffa4d3b1fea72a2d23f5577878dbe61cbf98d`、eventCount 452、寿元 76 与基线一致；万局 balance（`--runs 10000 --seed technique-v015`）寿元 sum 800142 / avg 80.0142、境界 6405 / 3286 / 293 / 16、修为 sum 13699469、突破 sum 10000、资源守恒违规 0，均无漂移。
+- **Remaining Issues**：本次角色模块范围已完成。旧兼容入口与全局 reducer 随整体切片 5 移除；新 Runtime 的完整玩法与修炼 Owner 接线仍属原计划后续切片，golden / balance 仍验证旧生产链。模块使用说明见 `src/modules/character/README.md`。
+
 ### Core 引擎边界重构（Completed，2026-09-05）
 
 - **Domain / Owner**：范围为 `src/core` 游戏引擎及必要的 app 接线、架构门禁。Core 只负责 Runtime、Tick、Command / Event / Query 调度；Clock 唯一拥有 `year`，Bus 与 Runtime 明确无持久游戏状态。业务模块完整迁移继续按下节计划推进。
@@ -112,6 +148,10 @@ conditions / effects DSL（`engine/conditions` + `engine/effects`）归 life-eve
 
 ## Latest Development
 
+- 2026-09-06：完成 Cultivation 规则与配置迁移及独立 State Owner，新增 11 项回归；完整门禁 866 tests 全绿，golden 与万局统计无漂移。完整 Runtime 接线仍留整体迁移切片，见上方专项记录。
+- 2026-09-06：完成 Rebirth 命格生成模块重构（原 Reincarnation），规则与配置物理迁移，接入 Runtime / Genesis 并保留旧入口兼容；855 tests 全绿，golden 与万局统计无漂移（见上方专项记录）。历史迁移计划中的 Reincarnation 现对应 Rebirth。
+- 2026-09-06：完成 LifeEvents 模块规则迁移与 Owner API，新增 10 项回归；完整门禁 851 tests 全绿，golden 与万局统计无漂移。完整 Runtime 接线仍依赖 Cultivation / Flags（见上方专项记录）。
+- 2026-09-06：完成 Character 属性模块重构，统一属性规则、公开查询、类型与配置来源，补充 Owner 状态隔离；完整门禁 841 tests 全绿，golden 与万局 balance 无漂移（见上方专项记录）。
 - 2026-09-05：完成 Core 引擎边界重构（见上方专项记录）。将引擎约束纳入架构门禁，补齐 UI 运行入口、只读数据隔离、结算后通知与生命周期保护；未推进剩余业务模块或替换旧 Simulator 链路。
 - 2026-09-04（下午）：切片 4 批量推进——Character / World / Reincarnation / Life / Genesis 五模块 + Composition Root 升级（见切片 4 行）。关键决策：①character.died 事件归 life Owner（落地目标 player.life；类型字符串不变）；②跨 Owner 拆分实装：Clock 只推 year 并发布 time.advanced，Character 订阅自主累加 age（订阅顺序契约：character 先于依赖当年年龄的模块注册）；③死亡触发仍归 terminal 事件池（life-events 迁移项），life 只接受并落地死亡事实——与旧引擎「引擎不自行判断 age>=lifespan」分工一致；④终局封锁三段式：life.endgame_blocker 查询（规则文本归 Owner）→ Composition Root 接线 → clock blocked 门控（封锁优先于 amount 校验）；⑤genesis 前置检查（character.snapshot 查询）保证重复开局零 RNG 消耗；⑥迁移期实现策略：模块 Handler 直接包装旧纯函数（generateWorld/reincarnate/calculateInitialLifespan）+ BusRandomSource 桥接 RNG——行为零漂移，物理搬移留切片 5。
 - 2026-09-04：启动模块化事件架构重构。完成切片 1 架构盘点：全量 import 依赖图、State Ownership Matrix、RNG 消耗序、基线五项验证全部实测记录（见上表）。旧 `docs/ARCHITECTURE.md` / `DEVELOPMENT_STATUS.md` / `TESTING.md` 已被人工删除废弃，本文件为重建的唯一状态源；新 ARCHITECTURE.md 将在切片 7 按最终代码重建。

@@ -32,13 +32,8 @@ export interface LifeEventOutcomeResolvedEvent {
  * - amount：取整后的实际修为，applyEvent 只累加此值。
  * 直接构造的 cultivation.gained 已是结算完成的事实，落地不得二次乘倍率。
  */
-export interface CultivationGainedEvent {
-  type: "cultivation.gained"
-  characterId: string
-  baseAmount: number
-  multiplierBps: number
-  amount: number
-}
+export type { CultivationGainedEvent } from "../modules/cultivation/index.ts"
+import type { CultivationGainedEvent } from "../modules/cultivation/index.ts"
 
 /**
  * 后天资源变化（v0.9）：一个 resource.change Effect 恰好产生一条。
@@ -82,50 +77,20 @@ export type BreakthroughErrorCode =
 export type GameErrorCode = BreakthroughErrorCode | "GAME_ALREADY_ENDED"
 
 /** 突破尝试已发生（判定前的事实记录） */
-export interface CultivationBreakthroughAttemptedEvent {
-  type: "cultivation.breakthrough_attempted"
-  characterId: string
-  fromStage: string
-  fromPhase: string | null
-  toStage: string
-  toPhase: string | null
-  /** 本次突破类别：同境界 phase 推进 | 跨境界 stage 晋升 */
-  kind: "phase" | "stage"
-  exp: number
-  requiredExp: number
-}
+export type { CultivationBreakthroughAttemptedEvent } from "../modules/cultivation/index.ts"
+import type { CultivationBreakthroughAttemptedEvent } from "../modules/cultivation/index.ts"
 
 /** phase 晋升（同 stage 内，必成功） */
-export interface CultivationPhaseAdvancedEvent {
-  type: "cultivation.phase_advanced"
-  characterId: string
-  stage: string
-  fromPhase: string
-  toPhase: string
-  exp: number
-}
+export type { CultivationPhaseAdvancedEvent } from "../modules/cultivation/index.ts"
+import type { CultivationPhaseAdvancedEvent } from "../modules/cultivation/index.ts"
 
 /** stage 晋升（跨大境界，经判定成功） */
-export interface CultivationStageAdvancedEvent {
-  type: "cultivation.stage_advanced"
-  characterId: string
-  fromStage: string
-  toStage: string
-  /** 进入新境界后的第一个 phase（若新境界无 phase 则为 null） */
-  toPhase: string | null
-  exp: number
-}
+export type { CultivationStageAdvancedEvent } from "../modules/cultivation/index.ts"
+import type { CultivationStageAdvancedEvent } from "../modules/cultivation/index.ts"
 
 /** 大境界突破失败（exp / stage / phase / 时间均不受影响，仅 RNG 前进） */
-export interface CultivationBreakthroughFailedEvent {
-  type: "cultivation.breakthrough_failed"
-  characterId: string
-  fromStage: string
-  fromPhase: string | null
-  toStage: string
-  toPhase: string | null
-  exp: number
-}
+export type { CultivationBreakthroughFailedEvent } from "../modules/cultivation/index.ts"
+import type { CultivationBreakthroughFailedEvent } from "../modules/cultivation/index.ts"
 
 /**
  * 玩家死亡（v0.5 终局事件）。age / atYear 由 EffectResolver 在结算时刻

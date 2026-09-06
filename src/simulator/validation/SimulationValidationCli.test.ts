@@ -335,7 +335,8 @@ describe("validate-simulation.ts 进程级退出码（切片 5）", () => {
   const repoRoot = fileURLToPath(new URL("../../..", import.meta.url))
 
   function runCli(args: readonly string[]) {
-    return spawnSync("npx", ["tsx", "src/validate-simulation.ts", ...args], {
+    // 直接启动当前 Node，避免 Windows 无法将 npx.cmd 当作可执行文件的问题。
+    return spawnSync(process.execPath, ["--import", "tsx", "src/validate-simulation.ts", ...args], {
       cwd: repoRoot,
       encoding: "utf8",
     })

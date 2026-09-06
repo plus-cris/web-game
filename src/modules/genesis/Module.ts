@@ -1,9 +1,9 @@
 import type { CoreBus } from "../../core/bus/CoreBus.ts"
 import { issueCommand } from "../../core/contracts/command.ts"
 import { runQuery } from "../../core/contracts/query.ts"
-import { characterInitialize, characterSnapshotQuery } from "../character/index.ts"
+import { characterInitialize, characterInnateQuery, characterSnapshotQuery } from "../character/index.ts"
 import { lifeInitialize, lifeSettleInitialLifespan } from "../life/index.ts"
-import { reincarnationReincarnate } from "../reincarnation/index.ts"
+import { rebirthReincarnate } from "../rebirth/index.ts"
 import { worldGenerate } from "../world/index.ts"
 import { genesisNewGame } from "./Command.ts"
 
@@ -12,7 +12,7 @@ import { genesisNewGame } from "./Command.ts"
  *
  * 职责边界：
  * - 唯一开局编排 Owner：只经总线派发各 Owner Module 的公开命令，
- *   不直接读写任何 State Slice、不含生成公式（公式在 reincarnation
+ *   不直接读写任何 State Slice、不含生成公式（公式在 rebirth
  *   / life / world 各自模块内）；
  * - RNG 消耗序与旧 generateCharacterGenesis 逐点一致：
  *   投胎若干次 → 寿元恰好 1 次 rng.int → 世界恰好 2 次 rng.next；
@@ -31,7 +31,7 @@ export class GenesisModule {
       if (bus.executeQuery(runQuery(characterSnapshotQuery, undefined)) !== null) {
         throw new RangeError("genesis.new_game 不允许重复开局（一个 Runtime 一局）")
       }
-      const innate = bus.dispatchCommand(issueCommand(reincarnationReincarnate, undefined))
+      const innate = bus.dispatchCommand(issueCommand(rebirthReincarnate, undefined))
       const initialLifespan = bus.dispatchCommand(
         issueCommand(lifeSettleInitialLifespan, {
           constitution: innate.attributes.constitution,
@@ -42,7 +42,8 @@ export class GenesisModule {
         issueCommand(lifeInitialize, { naturalLifespan: initialLifespan.total }),
       )
       const world = bus.dispatchCommand(issueCommand(worldGenerate, undefined))
-      return { innate, initialLifespan, world }
+      // 返回 Owner 已接收的命格，保持结果与公开查询一致，避免泄露初始化输入别名。
+      return { innate: bus.executeQuery(runQuery(characterInnateQuery, undefined)), initialLifespan, world }
     })
   }
 }

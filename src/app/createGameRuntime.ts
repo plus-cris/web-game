@@ -9,7 +9,7 @@ import {
 import type { Command, Query, QueuedEvent, RuntimeKernel, RuntimeStatus } from "../core/index.ts"
 import { RngModule, createRngState, rngStateQuery } from "../modules/rng/index.ts"
 import type { RngState } from "../modules/rng/index.ts"
-import { ReincarnationModule } from "../modules/reincarnation/index.ts"
+import { RebirthModule } from "../modules/rebirth/index.ts"
 import { CharacterModule, characterSnapshotQuery } from "../modules/character/index.ts"
 import type { CharacterState } from "../modules/character/index.ts"
 import { LifeModule, characterDied, lifeEndgameBlockerQuery, lifeStateQuery } from "../modules/life/index.ts"
@@ -25,7 +25,7 @@ import { GenesisModule, genesisNewGame } from "../modules/genesis/index.ts"
  * 但不得实现任何游戏规则——规则全部在各 Owner Module 内。
  *
  * 注册顺序契约（time.advanced 订阅者按注册顺序同步执行）：
- *   rng → character → life → world → reincarnation → genesis → clock
+ *   rng → character → life → world → rebirth → genesis → clock
  * Character 必须先于依赖「当年年龄」的模块（life-events 迁入后同样
  * 排在 Character 之后）注册。
  *
@@ -182,7 +182,7 @@ export function createGameRuntime(options: CreateGameRuntimeOptions = {}): GameR
 
   const bus = new CoreBus()
 
-  // —— 注册顺序契约：rng → character → life → world → reincarnation → genesis ——
+  // —— 注册顺序契约：rng → character → life → world → rebirth → genesis ——
   const rngModule = new RngModule(
     options.restore ? options.restore.rng : createRngState(requireSeed(options)),
   )
@@ -193,7 +193,7 @@ export function createGameRuntime(options: CreateGameRuntimeOptions = {}): GameR
   lifeModule.register(bus)
   const worldModule = new WorldModule(options.world ? { tables: options.world } : {})
   worldModule.register(bus)
-  new ReincarnationModule().register(bus)
+  new RebirthModule().register(bus)
   new GenesisModule().register(bus)
 
   if (options.restore !== undefined) {

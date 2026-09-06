@@ -1,4 +1,4 @@
-import type { CharacterInnateProfile } from "../../engine/CharacterProfile.ts"
+import type { CharacterInnateProfile } from "./Profile.ts"
 
 /**
  * Character Module 的持久 State Slice（唯一 Owner：modules/character）。
@@ -10,7 +10,7 @@ import type { CharacterInnateProfile } from "../../engine/CharacterProfile.ts"
  */
 export interface CharacterState {
   readonly id: string
-  age: number
+  readonly age: number
   readonly innate: CharacterInnateProfile
 }
 

@@ -1,5 +1,5 @@
 import { SIXTY_JIAZI } from "../../../data/reincarnation.ts"
-import { deriveHourPillar, deriveMonthPillar } from "../../../systems/reincarnation/bazi.ts"
+import { deriveHourPillar, deriveMonthPillar } from "../../../modules/rebirth/index.ts"
 import type { Bazi } from "../../../engine/CharacterProfile.ts"
 
 /**

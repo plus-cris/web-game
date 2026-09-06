@@ -7,7 +7,7 @@ import type { LifeConfig } from "../life/life.types.ts"
 import type { InitialLifespanResult } from "../life/calculateInitialLifespan.ts"
 import { calculateInitialLifespan } from "../life/calculateInitialLifespan.ts"
 import { generateWorld } from "../world/generateWorld.ts"
-import { reincarnate } from "../reincarnation/reincarnation.ts"
+import { reincarnate } from "../../modules/rebirth/index.ts"
 
 /** 生产生成链的完整产物：先天命格 + 已结算初始寿元 + 世界事实 */
 export interface CharacterGenesisOutcome {

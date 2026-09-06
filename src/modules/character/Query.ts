@@ -1,5 +1,5 @@
-import { defineQuery } from "../../core/contracts/query.ts"
-import type { CharacterInnateProfile } from "../../engine/CharacterProfile.ts"
+import { defineQuery } from "../../core/index.ts"
+import type { CharacterInnateProfile } from "./Profile.ts"
 import type { CharacterState } from "./StateSchema.ts"
 
 /**
@@ -32,3 +32,22 @@ export const characterInnateQuery = defineQuery<
   void,
   CharacterInnateProfile
 >("character.innate")
+
+/** 境界由调用方经所属 Owner 的公开查询提供；Character 不持久化它。 */
+export interface CharacterCultivationContext {
+  readonly stage: string
+  readonly phase: string | null
+}
+
+/** 旧引擎与离线调用的纯查询输入，不依赖根 GameState。 */
+export interface CharacterAttributesInput {
+  readonly attributes: Readonly<import("./Profile.ts").CharacterAttributes>
+  readonly cultivation: CharacterCultivationContext
+}
+
+/** 从 Owner 先天属性派生；未初始化抛 RangeError，不缓存、不消耗 RNG。 */
+export const characterAttributesQuery = defineQuery<
+  "character.attributes",
+  CharacterCultivationContext,
+  import("./StatsSchema.ts").EffectiveCharacterAttributes
+>("character.attributes")

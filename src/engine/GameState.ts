@@ -1,3 +1,4 @@
+import type { EventHistoryState } from "../modules/life-events/index.ts"
 import { createRngState } from "./rng/RngState.ts"
 import type { RngState } from "./rng/RngState.ts"
 import type { CharacterInnateProfile } from "./CharacterProfile.ts"
@@ -23,23 +24,8 @@ export interface GameTime {
  * 运行时为 string：合法值由注入的修炼配置约束（数据驱动），
  * 不在类型层写死生产境界名，fixture 可用自定义小型配置。
  */
-export type CultivationStageId = string
-
-/**
- * 小阶段 ID。自炼气起启用：初期 / 中期 / 后期 / 大圆满。
- * 凡人阶段无 phase，用 null 表示。
- */
-export type CultivationPhase = string
-
-/**
- * 修炼进度：stage（大境界）+ phase（小阶段，无小阶段的境界为 null）
- * + exp（累计修为）。exp 只增不减，突破后不清零、不扣除。
- */
-export interface CultivationState {
-  stage: CultivationStageId
-  phase: CultivationPhase | null
-  exp: number
-}
+export type { CultivationStageId, CultivationPhase, CultivationState } from "../modules/cultivation/index.ts"
+import type { CultivationState } from "../modules/cultivation/index.ts"
 
 /**
  * 死因（v0.5）。首期只有寿尽一种；战斗、雷劫等死因由内容迭代扩展。
@@ -100,15 +86,7 @@ export interface CharacterState {
  * 不是审计日志——完整 timeline / replay 以后单独设计。
  * 只能由 applyEvent(life_event.triggered) 写入。
  */
-export interface EventOccurrence {
-  count: number
-  /** 记录触发时的 GameTime.year（v0.3 约定 1 tick = 1 year，粒度变化时再重构） */
-  lastTriggeredAt: number
-}
-
-export interface EventHistoryState {
-  occurrences: Record<string, EventOccurrence>
-}
+export type { EventOccurrence, EventHistoryState } from "../modules/life-events/index.ts"
 
 /** 轻量 flag 状态：纯数据、可直接 JSON 序列化（不用 Set，避免序列化转换） */
 export type GameFlags = Record<string, boolean>

@@ -1,3 +1,4 @@
+import type { ModuleBus } from "../../core/index.ts"
 import type { CoreBus } from "../../core/bus/CoreBus.ts"
 import { issueCommand } from "../../core/contracts/command.ts"
 import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
@@ -51,9 +52,9 @@ export class RngModule {
  * 路由到 RNG Module 的公开命令上，调用点零改动 ⇒ 消耗顺序零漂移。
  */
 export class BusRandomSource implements RandomSource {
-  private readonly bus: CoreBus
+  private readonly bus: ModuleBus
 
-  constructor(bus: CoreBus) {
+  constructor(bus: ModuleBus) {
     this.bus = bus
   }
 
