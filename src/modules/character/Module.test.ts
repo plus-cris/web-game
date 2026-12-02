@@ -4,7 +4,7 @@ import { runQuery } from "../../core/contracts/query.ts"
 import { ClockModule, advanceTicksCommand, timeAdvanced } from "../../core/clock/index.ts"
 import { issueCommand } from "../../core/contracts/command.ts"
 import { emitEvent } from "../../core/contracts/event.ts"
-import { applyEvent } from "../../engine/applyEvent.ts"
+import { applyEvent } from "../../testing/legacy/applyEvent.ts"
 import { createTestGameState } from "../../testing/gameStateFixtures.ts"
 import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
 import {

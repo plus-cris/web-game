@@ -1,71 +1,45 @@
-import {
-  CoreBus, Runtime, issueCommand, runQuery, commandRejected, currentYearQuery,
-  ClockModule,
-  timeAdvanced,
-  tickCompleted,
-  tickInterrupted,
-  tickStarted,
-} from "../core/index.ts"
-import type { Command, Query, QueuedEvent, RuntimeKernel, RuntimeStatus } from "../core/index.ts"
+import { ClockModule, CoreBus, Runtime, currentYearQuery, issueCommand, runQuery } from "../core/index.ts"
+import type { RuntimeAPI } from "../core/index.ts"
+import { CharacterModule, characterSnapshotQuery } from "../modules/character/index.ts"
+import type { CharacterState } from "../modules/character/index.ts"
+import { cultivationInitialize, cultivationStateQuery } from "../modules/cultivation/index.ts"
+import type { CultivationState } from "../modules/cultivation/index.ts"
+import { FlagsModule, flagsStateQuery } from "../modules/flags/index.ts"
+import type { FlagsState } from "../modules/flags/index.ts"
+import { GenesisModule, genesisNewGame } from "../modules/genesis/index.ts"
+import { lifeEventsStateQuery } from "../modules/life-events/index.ts"
+import type { EventHistoryState } from "../modules/life-events/index.ts"
+import { LifeModule, lifeEndgameBlockerQuery, lifeStateQuery } from "../modules/life/index.ts"
+import type { LifeModuleOptions, LifeState } from "../modules/life/index.ts"
+import { ResourcesModule, resourcesInitialize, resourcesStateQuery } from "../modules/resources/index.ts"
+import type { ResourcesState } from "../modules/resources/index.ts"
 import { RngModule, createRngState, rngStateQuery } from "../modules/rng/index.ts"
 import type { RngState } from "../modules/rng/index.ts"
 import { RebirthModule } from "../modules/rebirth/index.ts"
-import { CharacterModule, characterSnapshotQuery } from "../modules/character/index.ts"
-import type { CharacterState } from "../modules/character/index.ts"
-import { LifeModule, characterDied, lifeEndgameBlockerQuery, lifeStateQuery } from "../modules/life/index.ts"
-import type { LifeState, LifeModuleOptions } from "../modules/life/index.ts"
+import { TechniquesModule, techniquesInitialize, techniquesStateQuery } from "../modules/techniques/index.ts"
+import type { TechniqueState } from "../modules/techniques/index.ts"
 import { WorldModule, worldStateQuery } from "../modules/world/index.ts"
-import type { WorldState, WorldModuleOptions } from "../modules/world/index.ts"
-import { GenesisModule, genesisNewGame } from "../modules/genesis/index.ts"
+import type { WorldModuleOptions, WorldState } from "../modules/world/index.ts"
+import { isPublicGameEvent, restoreEvent } from "./GameEvents.ts"
+import type { PublicGameEvent } from "./GameEvents.ts"
+import { registerGameRules } from "./registerGameRules.ts"
 
-/**
- * Composition Root（模块装配层）。
- *
- * 本文件允许 import Core 与各 Module 的公开 index.ts 并完成注册，
- * 但不得实现任何游戏规则——规则全部在各 Owner Module 内。
- *
- * 注册顺序契约（time.advanced 订阅者按注册顺序同步执行）：
- *   rng → character → life → world → rebirth → genesis → clock
- * Character 必须先于依赖「当年年龄」的模块（life-events 迁入后同样
- * 排在 Character 之后）注册。
- *
- * 迁移期说明（切片 4）：快照组合已迁移切片（time / character /
- * life / world / rng）；cultivation / resources / techniques /
- * flags / eventHistory 随各自模块迁入后扩展。
- */
+export type { PublicGameEvent } from "./GameEvents.ts"
 
-/** 迁移期快照：已迁移 State Slice 的只读组合 */
-export interface GameSnapshot {
-  readonly time: { readonly year: number }
-  readonly player: { readonly character: CharacterState | null }
-  readonly life: LifeState | null
-  readonly world: WorldState | null
-  readonly rng: RngState
-}
+type ReadonlyTree<T> = { readonly [K in keyof T]: ReadonlyTree<T[K]> }
 
-/** 公开游戏事件（迁移期：time.advanced / character.died / command.rejected） */
-export type PublicGameEvent =
-  | { readonly type: "time.advanced"; readonly from: number; readonly to: number }
-  | {
-      readonly type: "character.died"
-      readonly characterId: string
-      readonly cause: "寿尽"
-      readonly age: number
-      readonly atYear: number
-    }
-  | {
-      readonly type: "command.rejected"
-      readonly command: unknown
-      readonly reason: string
-      readonly code?: string
-    }
-
-/** Tick 协议消息（core.* 前缀，不进入公开事件流） */
-const PROTOCOL_MESSAGE_TYPES = new Set<string>([
-  tickStarted.type,
-  tickCompleted.type,
-  tickInterrupted.type,
-])
+export type GameSnapshot = ReadonlyTree<{
+  time: { year: number }
+  player: { character: CharacterState }
+  life: LifeState
+  world: WorldState
+  rng: RngState
+  cultivation: CultivationState
+  resources: ResourcesState
+  techniques: TechniqueState
+  eventHistory: EventHistoryState
+  flags: FlagsState
+}>
 
 export interface GameRuntimeRestoreState {
   readonly year: number
@@ -73,183 +47,139 @@ export interface GameRuntimeRestoreState {
   readonly life: LifeState
   readonly world: WorldState
   readonly rng: RngState
+  /** 迁移前的新入口存档只有以上五项，缺失的后天状态按开局规则补齐。 */
+  readonly cultivation?: CultivationState
+  readonly resources?: Readonly<ResourcesState>
+  readonly techniques?: TechniqueState
+  readonly eventHistory?: EventHistoryState
+  readonly flags?: FlagsState
+}
+
+/** 旧 GameEngine 序列化的整局形状，恢复时转换为各模块的状态。 */
+export interface PreviousGameSave extends Pick<GameSnapshot, "time" | "world" | "rng" | "eventHistory" | "flags"> {
+  readonly player: CharacterState & {
+    readonly life: LifeState
+    readonly cultivation: CultivationState
+    readonly acquired: {
+      readonly resources: Readonly<ResourcesState>
+      readonly techniques: TechniqueState
+    }
+  }
 }
 
 export interface CreateGameRuntimeOptions {
-  /** 本局原始种子：构造期经 genesis 投胎链开局（与 createNewGame 同口径） */
   readonly seed?: number
-  /** 存档恢复：直接回填各 Slice，跳过 genesis（与 seed 二选一） */
-  readonly restore?: GameRuntimeRestoreState
-  /** 提供时覆盖默认生命内容表（测试注入小寿元参数加速终局） */
+  readonly restore?: GameRuntimeRestoreState | GameSnapshot | PreviousGameSave
   readonly life?: LifeModuleOptions["life"]
-  /** 提供时覆盖默认世界参数表（测试注入小表验证抽取与分布） */
   readonly world?: WorldModuleOptions["tables"]
-  /** 覆盖终局中断谓词（默认：life 状态为 dead 时中断剩余 Tick） */
+  /** 额外中断条件。寿终始终停止剩余年份。 */
   readonly interrupted?: () => boolean
 }
 
-export interface DispatchOutcomeView<TResult> {
-  readonly events: readonly PublicGameEvent[]
-  readonly snapshot: GameSnapshot
-  readonly result: TResult
-}
-
-export interface GameRuntime {
-  /** 推进若干 Tick：返回公开事件流、最新快照与执行详情 */
+export interface GameRuntime extends Omit<RuntimeAPI<GameSnapshot, PublicGameEvent>, "advanceTicks"> {
   advanceTicks(amount: number): {
-    events: readonly PublicGameEvent[]
-    snapshot: GameSnapshot
-    executedTicks: number
-    interrupted: boolean
+    readonly events: readonly PublicGameEvent[]
+    readonly snapshot: GameSnapshot
+    readonly executedTicks: number
+    readonly interrupted: boolean
   }
-  /** 通用命令派发（UI / Simulator 经此访问全部公开命令） */
-  dispatch<TType extends string, TPayload, TResult>(
-    command: Command<TType, TPayload, TResult>,
-  ): DispatchOutcomeView<TResult>
-  /** 通用只读查询（UI / Simulator 经此访问全部公开查询） */
-  query<TType extends string, TPayload, TResult>(
-    query: Query<TType, TPayload, TResult>,
-  ): TResult
-  /** 只读快照 */
-  getSnapshot(): GameSnapshot
-  /** 订阅公开游戏事件 */
-  subscribe(listener: (event: PublicGameEvent) => void): () => void
-  /** 订阅全部总线消息（含 core.* 协议消息，调试 / 进度 UI 用） */
-  subscribeRaw(listener: (type: string, payload: unknown) => void): () => void
-  /** 每次命令完成后通知完整快照，适合 UI 更新。 */
-  subscribeSnapshot(listener: (snapshot: GameSnapshot) => void): () => void
-  getStatus(): RuntimeStatus
-  dispose(): void
 }
 
-/** 把总线事件信封还原为公开事件对象（键序与旧 DomainEvent 一致） */
-function restoreEvent(envelope: QueuedEvent): PublicGameEvent {
-  if (envelope.type === timeAdvanced.type) {
-    const payload = envelope.payload as TimeAdvancedShape
-    return { type: "time.advanced", from: payload.from, to: payload.to }
+function restoreSlices(save: NonNullable<CreateGameRuntimeOptions["restore"]>): GameRuntimeRestoreState {
+  if ("year" in save) return save
+  if ("life" in save) return { ...save, year: save.time.year, character: save.player.character }
+  const { id, age, innate, life, cultivation, acquired } = save.player
+  return {
+    year: save.time.year,
+    character: { id, age, innate },
+    life,
+    cultivation,
+    resources: acquired.resources,
+    techniques: acquired.techniques,
+    world: save.world,
+    rng: save.rng,
+    eventHistory: save.eventHistory,
+    flags: save.flags,
   }
-  if (envelope.type === characterDied.type) {
-    const payload = envelope.payload as CharacterDiedShape
-    return {
-      type: "character.died",
-      characterId: payload.characterId,
-      cause: payload.cause,
-      age: payload.age,
-      atYear: payload.atYear,
-    }
-  }
-  if (envelope.type === commandRejected.type) {
-    const payload = envelope.payload as CommandRejectedShape
-    if (payload.code === undefined) {
-      return { type: "command.rejected", command: payload.command, reason: payload.reason }
-    }
-    // 键序与旧 GameEngine 带 code 的拒绝事件一致（type, command, code, reason）
-    return {
-      type: "command.rejected",
-      command: payload.command,
-      code: payload.code,
-      reason: payload.reason,
-    }
-  }
-  throw new RangeError(`未注册的公开事件类型：${envelope.type}`)
 }
 
-interface TimeAdvancedShape {
-  readonly from: number
-  readonly to: number
-}
-
-interface CharacterDiedShape {
-  readonly characterId: string
-  readonly cause: "寿尽"
-  readonly age: number
-  readonly atYear: number
-}
-
-interface CommandRejectedShape {
-  readonly command: unknown
-  readonly reason: string
-  readonly code?: string
-}
-
+/** 按状态归属模块装配游戏，所有跨模块规则经命令、查询与事件接线。 */
 export function createGameRuntime(options: CreateGameRuntimeOptions = {}): GameRuntime {
-  if (options.seed === undefined && options.restore === undefined) {
-    throw new RangeError("createGameRuntime 需要 seed（新开局）或 restore（存档恢复）")
+  const { seed, restore: save } = options
+  if ((seed === undefined) === (save === undefined)) {
+    throw new RangeError("createGameRuntime 需要 seed（新开局）或 restore（存档恢复）二选一")
   }
-  if (options.seed !== undefined && options.restore !== undefined) {
-    throw new RangeError("seed 与 restore 互斥：新开局与存档恢复二选一")
-  }
+  const restore = save === undefined ? undefined : restoreSlices(save)
 
   const bus = new CoreBus()
-
-  // —— 注册顺序契约：rng → character → life → world → rebirth → genesis ——
-  const rngModule = new RngModule(
-    options.restore ? options.restore.rng : createRngState(requireSeed(options)),
-  )
-  rngModule.register(bus)
-  const characterModule = new CharacterModule()
-  characterModule.register(bus)
-  const lifeModule = new LifeModule(options.life ? { life: options.life } : {})
-  lifeModule.register(bus)
-  const worldModule = new WorldModule(options.world ? { tables: options.world } : {})
-  worldModule.register(bus)
+  const blocked = () => bus.executeQuery(runQuery(lifeEndgameBlockerQuery, undefined))
+  const clock = new ClockModule({
+    blocked,
+    interrupted: () => blocked() !== null || options.interrupted?.() === true,
+    commandCarrier: ({ amount }) => ({ type: "time.advance", amount }),
+  })
+  const character = new CharacterModule()
+  const life = new LifeModule({ life: options.life })
+  const world = new WorldModule({ tables: options.world })
+  const resources = new ResourcesModule()
+  const techniques = new TechniquesModule()
+  clock.register(bus)
+  character.register(bus)
+  life.register(bus)
+  world.register(bus)
+  resources.register(bus)
+  techniques.register(bus)
+  new FlagsModule(restore?.flags).register(bus)
   new RebirthModule().register(bus)
   new GenesisModule().register(bus)
+  const { cultivation, lifeEvents } = registerGameRules(bus)
 
-  if (options.restore !== undefined) {
-    characterModule.restore(options.restore.character)
-    lifeModule.restore(options.restore.life)
-    worldModule.restore(options.restore.world)
-  }
-
-  const snapshot = (): GameSnapshot => ({
-    time: bus.executeQuery(runQuery(currentYearQuery, undefined)),
-    player: { character: bus.executeQuery(runQuery(characterSnapshotQuery, undefined)) },
-    life: bus.executeQuery(runQuery(lifeStateQuery, undefined)),
-    world: bus.executeQuery(runQuery(worldStateQuery, undefined)),
-    rng: bus.executeQuery(runQuery(rngStateQuery, undefined)),
-  })
-
-  const interrupted =
-    options.interrupted ??
-    (() => {
-      return bus.executeQuery(runQuery(lifeEndgameBlockerQuery, undefined)) !== null
-    })
-
-  const clock = new ClockModule({
-    // 终局封锁：life 终局查询经总线接线（封锁规则文本归 life Owner）
-    blocked: () => bus.executeQuery(runQuery(lifeEndgameBlockerQuery, undefined)),
-    interrupted,
-    // 拒绝事件携带外部命令形状（旧 GameCommand 形态透传）
-    commandCarrier: (payload) => ({ type: "time.advance", amount: payload.amount }),
-  })
-  clock.register(bus)
-  if (options.restore !== undefined) {
-    clock.restore({ year: options.restore.year })
-  }
-
-  const kernel: RuntimeKernel<GameSnapshot, PublicGameEvent> = {
-    getSnapshot: snapshot,
-    isPublicGameEvent: (type) => !PROTOCOL_MESSAGE_TYPES.has(type),
-    restoreEvent,
-  }
-  const runtime = new Runtime(bus, kernel)
-
-  // 新开局：构造期经 genesis 投胎链（与旧 createNewGame 同一消耗序）
-  if (options.seed !== undefined) {
+  if (restore !== undefined) {
+    new RngModule(restore.rng).register(bus)
+    clock.restore({ year: restore.year })
+    character.restore(restore.character)
+    life.restore(restore.life)
+    world.restore(restore.world)
+  } else if (seed !== undefined) {
+    new RngModule(createRngState(seed)).register(bus)
     bus.dispatchCommand(issueCommand(genesisNewGame, undefined))
   }
 
+  if (restore?.cultivation !== undefined) cultivation.restore(restore.cultivation)
+  else bus.dispatchCommand(issueCommand(cultivationInitialize, undefined))
+  if (restore?.resources !== undefined) resources.restore(restore.resources)
+  else bus.dispatchCommand(issueCommand(resourcesInitialize, undefined))
+  if (restore?.techniques !== undefined) techniques.restore(restore.techniques)
+  else bus.dispatchCommand(issueCommand(techniquesInitialize, undefined))
+  if (restore?.eventHistory !== undefined) lifeEvents.restore(restore.eventHistory)
+
+  const runtime = new Runtime(bus, {
+    // 各归属模块返回冻结状态，仅当年和 RNG 查询返回新的普通对象。
+    snapshotsAreImmutable: true,
+    getSnapshot(): GameSnapshot {
+      const characterState = bus.executeQuery(runQuery(characterSnapshotQuery, undefined))
+      if (characterState === null) throw new Error("角色尚未开局")
+      return Object.freeze({
+        time: Object.freeze(bus.executeQuery(runQuery(currentYearQuery, undefined))),
+        player: Object.freeze({ character: characterState }),
+        life: bus.executeQuery(runQuery(lifeStateQuery, undefined)),
+        world: bus.executeQuery(runQuery(worldStateQuery, undefined)),
+        rng: Object.freeze(bus.executeQuery(runQuery(rngStateQuery, undefined))),
+        cultivation: bus.executeQuery(runQuery(cultivationStateQuery, undefined)),
+        resources: bus.executeQuery(runQuery(resourcesStateQuery, undefined)),
+        techniques: bus.executeQuery(runQuery(techniquesStateQuery, undefined)),
+        eventHistory: bus.executeQuery(runQuery(lifeEventsStateQuery, undefined)),
+        flags: bus.executeQuery(runQuery(flagsStateQuery, undefined)),
+      })
+    },
+    isPublicGameEvent,
+    restoreEvent,
+  })
+
   return {
     advanceTicks(amount) {
-      const outcome = runtime.advanceTicks(amount)
-      const detail = outcome.result
-      return {
-        events: outcome.events,
-        snapshot: outcome.snapshot,
-        executedTicks: detail.executedTicks,
-        interrupted: detail.interrupted,
-      }
+      const { events, snapshot, result } = runtime.advanceTicks(amount)
+      return { events, snapshot, ...result }
     },
     dispatch: (command) => runtime.dispatch(command),
     query: (query) => runtime.query(query),
@@ -260,12 +190,4 @@ export function createGameRuntime(options: CreateGameRuntimeOptions = {}): GameR
     getStatus: () => runtime.getStatus(),
     dispose: () => runtime.dispose(),
   }
-}
-
-/** seed/restore 互斥已在前置校验：restore 分支不会走到这里 */
-function requireSeed(options: CreateGameRuntimeOptions): number {
-  if (options.seed === undefined) {
-    throw new RangeError("restore 分支不应读取 seed")
-  }
-  return options.seed
 }

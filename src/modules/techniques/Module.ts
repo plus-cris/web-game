@@ -1,12 +1,12 @@
-import type { CoreBus } from "../../core/bus/CoreBus.ts"
+import { emitEvent } from "../../core/index.ts"
+import type { GameModule, ModuleBus } from "../../core/index.ts"
 import { TECHNIQUE_TABLE } from "../../data/techniques.ts"
 import type { TechniqueTableConfig } from "../../engine/techniques/technique.types.ts"
 import { validateTechniqueTable } from "../../systems/techniques/validateTechniqueTable.ts"
-import { emitEvent } from "../../core/contracts/event.ts"
 import { techniquesInitialize, techniquesLearn } from "./Command.ts"
 import { techniqueLearned } from "./Events.ts"
 import { techniquesStateQuery } from "./Query.ts"
-import type { TechniqueState } from "./StateSchema.ts"
+import type { TechniqueId, TechniqueState } from "./StateSchema.ts"
 
 /**
  * Techniques Module：功法持有的唯一 Owner。
@@ -29,21 +29,29 @@ export interface TechniquesModuleOptions {
   readonly table?: TechniqueTableConfig
 }
 
-export class TechniquesModule {
+export class TechniquesModule implements GameModule {
   private state: TechniqueState | null = null
-  private readonly table: TechniqueTableConfig
+  private readonly ids: ReadonlySet<TechniqueId>
 
   constructor(options: TechniquesModuleOptions = {}) {
-    this.table = options.table ?? TECHNIQUE_TABLE
-    const errors = validateTechniqueTable(this.table)
+    const table = options.table ?? TECHNIQUE_TABLE
+    const errors = validateTechniqueTable(table)
     if (errors.length > 0) {
       throw new RangeError(`功法表非法：${errors.join("；")}`)
     }
+    this.ids = new Set(table.techniques.map(({ id }) => id))
   }
 
   /** 存档恢复：用既有持有状态原样回填 */
   restore(state: TechniqueState): void {
-    this.state = state
+    for (const id of state.knownTechniqueIds) this.requireKnownId(id)
+    if (state.activeTechniqueId !== null && !state.knownTechniqueIds.includes(state.activeTechniqueId)) {
+      throw new RangeError("主修功法必须已习得")
+    }
+    this.state = Object.freeze({
+      knownTechniqueIds: Object.freeze([...state.knownTechniqueIds]),
+      activeTechniqueId: state.activeTechniqueId,
+    })
   }
 
   /** 只读导出当前 slice（未初始化时为 null） */
@@ -51,27 +59,25 @@ export class TechniquesModule {
     return this.state
   }
 
-  register(bus: CoreBus): void {
+  register(bus: ModuleBus): void {
     bus.registerCommand(techniquesInitialize, () => {
       if (this.state !== null) {
         throw new RangeError("techniques.initialize 不允许重复初始化")
       }
       // v0.15 开局无功法——学法走 learn 命令，不预置
-      this.state = { knownTechniqueIds: [], activeTechniqueId: null }
+      this.restore({ knownTechniqueIds: [], activeTechniqueId: null })
     })
     bus.registerCommand(techniquesLearn, ({ characterId, techniqueId }) => {
       const state = this.requireState()
+      this.requireKnownId(techniqueId)
       const alreadyKnown = state.knownTechniqueIds.includes(techniqueId)
       // becameActive 在结算时刻判定（与旧 EffectResolver 翻译时刻同口径）
       const becameActive = state.activeTechniqueId === null
-      if (!alreadyKnown) {
-        this.state = {
-          knownTechniqueIds: [...state.knownTechniqueIds, techniqueId],
+      if (!alreadyKnown || becameActive) {
+        this.restore({
+          knownTechniqueIds: alreadyKnown ? state.knownTechniqueIds : [...state.knownTechniqueIds, techniqueId],
           activeTechniqueId: becameActive ? techniqueId : state.activeTechniqueId,
-        }
-      } else if (becameActive) {
-        // 理论不可达（已知功法时 active 必非 null），保守按事实落地
-        this.state = { ...state, activeTechniqueId: techniqueId }
+        })
       }
       bus.publishEvent(
         emitEvent(techniqueLearned, { characterId, techniqueId, becameActive }),
@@ -79,6 +85,10 @@ export class TechniquesModule {
       return { becameActive, alreadyKnown }
     })
     bus.registerQuery(techniquesStateQuery, () => this.requireState())
+  }
+
+  private requireKnownId(id: TechniqueId): void {
+    if (!this.ids.has(id)) throw new RangeError(`未知功法 ID：${id}`)
   }
 
   private requireState(): TechniqueState {

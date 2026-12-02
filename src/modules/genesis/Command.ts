@@ -1,7 +1,7 @@
-import { defineCommand } from "../../core/contracts/command.ts"
-import type { CharacterInnateProfile } from "../../engine/CharacterProfile.ts"
+import { defineCommand } from "../../core/index.ts"
+import type { CharacterInnateProfile } from "../character/index.ts"
 import type { WorldState } from "../world/index.ts"
-import type { InitialLifespanResult } from "../../systems/life/calculateInitialLifespan.ts"
+import type { InitialLifespanResult } from "../life/index.ts"
 
 /**
  * Genesis Module 对外命令。

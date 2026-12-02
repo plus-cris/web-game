@@ -1,10 +1,10 @@
-import type { GameState } from "../GameState.ts"
-import type { DomainEvent } from "../DomainEvent.ts"
-import type { Effect } from "./Effect.ts"
-import type { ResourcesConfig } from "../resources/resource.types.ts"
-import type { GlobalModifiers } from "../modifiers/modifier.types.ts"
-import { settleCultivationGain } from "../cultivation/settleCultivationGain.ts"
-import { settleResourceChange } from "../resources/settleResourceChange.ts"
+import type { GameState } from "../../engine/GameState.ts"
+import type { DomainEvent } from "../../engine/DomainEvent.ts"
+import type { Effect } from "../../engine/effects/Effect.ts"
+import type { ResourcesConfig } from "../../engine/resources/resource.types.ts"
+import type { GlobalModifiers } from "../../engine/modifiers/modifier.types.ts"
+import { settleCultivationGain } from "../../engine/cultivation/settleCultivationGain.ts"
+import { settleResourceChange } from "../../engine/resources/settleResourceChange.ts"
 
 /**
  * Effect 结算上下文（v0.14）：resolveEffect 的全部运行参数收束于此，

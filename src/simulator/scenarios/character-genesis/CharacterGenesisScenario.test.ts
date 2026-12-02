@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { SeededRandom } from "../../../engine/rng/SeededRandom.ts"
-import { generateCharacterGenesis } from "../../../systems/genesis/generateCharacterGenesis.ts"
+import { generateCharacterGenesis } from "../../../testing/legacy/generateCharacterGenesis.ts"
 import { calculatePracticeEfficiency } from "../../../systems/cultivation/practiceEfficiency.ts"
 import { TECHNIQUE_TABLE } from "../../../data/techniques.ts"
 import { characterGenesisScenario } from "./CharacterGenesisScenario.ts"

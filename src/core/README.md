@@ -47,7 +47,7 @@ runtime.dispose()
 
 `RuntimeAPI` 提供 `dispatch`、`advanceTicks`、`query`、`getSnapshot`、`subscribe`、`subscribeRaw`、`subscribeSnapshot`、`getStatus` 和 `dispose`。Core 的 `advanceTicks` 返回标准 `DispatchOutcome`，实际 Tick 结果在 `result` 中；现有 app 门面保留展开的 `executedTicks` / `interrupted` 返回形状。
 
-命令与查询输入先校验、复制，再交给模块，避免 Owner 保存调用方仍可修改的对象。快照、查询结果、命令结果与通知载荷在 UI 边界复制并递归冻结，不泄漏 Owner 状态引用。数据契约限可克隆的原始值、普通对象和数组；不接受函数、Map、Set 或类实例作为 UI 数据。`getSnapshot` 每次返回独立副本，不保证引用稳定；框架适配层可通过 `subscribeSnapshot` 缓存最新值。
+命令与查询输入先校验、复制，再交给模块，避免 Owner 保存调用方仍可修改的对象。UI 拿到的快照、查询结果、命令结果与通知载荷都递归冻结。通用 Runtime 默认复制快照，生产装配可共享已冻结的模块状态。数据契约限可克隆的原始值、普通对象和数组；不接受函数、Map、Set 或类实例作为 UI 数据。`getSnapshot` 每次返回新的顶层快照，已冻结的子状态可以共享。框架适配层可通过 `subscribeSnapshot` 缓存最新值。
 
 **通知契约变更：** `subscribe` 和 `subscribeRaw` 现在观察经 Runtime 执行的命令，均在整条命令及嵌套事件落地后按原事件顺序交付；监听器读取的是命令结束状态。`subscribeSnapshot` 随后通知一次，包括拒绝命令及无事件命令。直接调用内部 Bus 不产生 Runtime UI 通知。内部即时事件响应继续使用 Bus，UI 不应持有 Bus。
 
@@ -59,4 +59,4 @@ Owner 异常原样向外传播；已落地的状态不回滚，Bus 清空剩余�
 
 Core 测试覆盖 FIFO、Query 副作用保护、时间溢出与重入、嵌套结算后中断、只读数据隔离、通知异常与生命周期。架构门禁检查 Core 不依赖游戏模块或外部运行环境，并将确定性检查覆盖到 `core` 与 `modules`。
 
-本次只收口 Core 及 app 接线。业务模块完整迁移、删除旧 GameEngine、Simulator 切换到新 Runtime 仍按 `docs/DEVELOPMENT_STATUS.md` 的整体计划推进；旧链路金标通过只能证明旧生产行为未漂移，不能代表新 Runtime 已覆盖完整玩法。
+`createGameRuntime` 是模拟器与 demo 的生产入口。可将 `getSnapshot()` 的结果传回 `createGameRuntime({ restore: snapshot })` 恢复整局，旧整局状态与早期五项状态也可恢复。金标和万局模拟都走同一个生产入口。旧引擎仅用于回归对照，架构检查禁止生产代码依赖测试目录。

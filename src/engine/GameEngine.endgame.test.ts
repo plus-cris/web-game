@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { GameEngine } from "./GameEngine.ts"
+import { GameEngine } from "../testing/legacy/GameEngine.ts"
 import type { GameState } from "./GameState.ts"
 import { SeededRandom } from "./rng/SeededRandom.ts"
 import { LIFE_EVENT_POOLS } from "../data/life-events.ts"

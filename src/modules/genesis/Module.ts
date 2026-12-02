@@ -1,6 +1,5 @@
-import type { CoreBus } from "../../core/bus/CoreBus.ts"
-import { issueCommand } from "../../core/contracts/command.ts"
-import { runQuery } from "../../core/contracts/query.ts"
+import { issueCommand, runQuery } from "../../core/index.ts"
+import type { GameModule, ModuleBus } from "../../core/index.ts"
 import { characterInitialize, characterInnateQuery, characterSnapshotQuery } from "../character/index.ts"
 import { lifeInitialize, lifeSettleInitialLifespan } from "../life/index.ts"
 import { rebirthReincarnate } from "../rebirth/index.ts"
@@ -24,8 +23,8 @@ import { genesisNewGame } from "./Command.ts"
  * life-events 各自的初始切片命令随模块迁移并入本编排
  * （见 DEVELOPMENT_STATUS 切片 4 进度）。
  */
-export class GenesisModule {
-  register(bus: CoreBus): void {
+export class GenesisModule implements GameModule {
+  register(bus: ModuleBus): void {
     bus.registerCommand(genesisNewGame, () => {
       // 前置检查先于任何 RNG 消耗：重复开局零消耗显式失败
       if (bus.executeQuery(runQuery(characterSnapshotQuery, undefined)) !== null) {

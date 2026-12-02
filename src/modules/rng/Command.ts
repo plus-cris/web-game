@@ -1,4 +1,4 @@
-import { defineCommand } from "../../core/contracts/command.ts"
+import { defineCommand } from "../../core/index.ts"
 
 /**
  * RNG 取数命令（有状态转移——因此是 Command 而非 Query）。

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { GameEngine } from "./GameEngine.ts"
+import { GameEngine } from "../testing/legacy/GameEngine.ts"
 import { createInitialState } from "./GameState.ts"
-import { createNewGame } from "../systems/genesis/createNewGame.ts"
+import { createGameRuntime } from "../app/createGameRuntime.ts"
 import { runLifeSimulation } from "../simulator/scenarios/life/runLifeSimulation.ts"
 import { runFullLifeSimulation } from "../simulator/cli.ts"
 import { NO_TECHNIQUE_KEY } from "../simulator/scenarios/full-life/FullLifeTypes.ts"
@@ -82,7 +82,7 @@ describe("GameEngine 资源注入（v0.9）", () => {
 
   it("resource.changed 事件流自洽：after = before + appliedDelta，且与前一同资源事件衔接", () => {
     const { finalState, events } = runLifeSimulation({
-      initialState: createNewGame({ seed: 20260901, life: fixedLife(40) }),
+      runtime: createGameRuntime({ seed: 20260901, life: fixedLife(40) }),
       years: 40,
     })
 
@@ -107,7 +107,7 @@ describe("GameEngine 资源注入（v0.9）", () => {
     for (const id of ["气血", "灵石", "声望"] as const) {
       const value = lastAfter[id]
       if (value !== undefined) {
-        expect(finalState.player.acquired.resources[id]).toBe(value)
+        expect(finalState.resources[id]).toBe(value)
       }
     }
   })
@@ -118,29 +118,29 @@ describe("确定性（同 seed + 同命令序列 ⇒ 完全相同局面，v0.9�
 
   it("生产池下两次完整人生：状态与事件流逐字节一致", () => {
     const runA = runLifeSimulation({
-      initialState: createNewGame({ seed: 987654, ...commands }),
+      runtime: createGameRuntime({ seed: 987654, ...commands }),
       years: 40,
     })
     const runB = runLifeSimulation({
-      initialState: createNewGame({ seed: 987654, ...commands }),
+      runtime: createGameRuntime({ seed: 987654, ...commands }),
       years: 40,
     })
 
     expect(JSON.stringify(runA.finalState)).toBe(JSON.stringify(runB.finalState))
     expect(JSON.stringify(runA.events)).toBe(JSON.stringify(runB.events))
     // 资源终值参与确定性闭环
-    expect(runA.finalState.player.acquired.resources).toEqual(
-      runB.finalState.player.acquired.resources,
+    expect(runA.finalState.resources).toEqual(
+      runB.finalState.resources,
     )
   })
 
   it("不同 seed ⇒ 事件流不同（资源路径参与分流）", () => {
     const runA = runLifeSimulation({
-      initialState: createNewGame({ seed: 111, life: fixedLife(40) }),
+      runtime: createGameRuntime({ seed: 111, life: fixedLife(40) }),
       years: 40,
     })
     const runB = runLifeSimulation({
-      initialState: createNewGame({ seed: 222, life: fixedLife(40) }),
+      runtime: createGameRuntime({ seed: 222, life: fixedLife(40) }),
       years: 40,
     })
 
@@ -369,7 +369,7 @@ describe("真气资源（v0.11）", () => {
 describe("v0.15 正式功法与修为速度端到端不变式", () => {
   it("单局：传功前后倍率分段、主灵根映射与寿终闭环成立", () => {
     const { finalState, events } = runLifeSimulation({
-      initialState: createNewGame({ seed: 314159 }),
+      runtime: createGameRuntime({ seed: 314159 }),
       years: 200,
     })
 
@@ -378,10 +378,10 @@ describe("v0.15 正式功法与修为速度端到端不变式", () => {
         event.type === "technique.learned",
     )
     const expectedTechnique =
-      TECHNIQUE_TABLE.mainRootTechniqueByElement[finalState.player.innate.mainRootElement]
+      TECHNIQUE_TABLE.mainRootTechniqueByElement[finalState.player.character.innate.mainRootElement]
     expect(learned?.techniqueId).toBe(expectedTechnique)
     expect(learned?.becameActive).toBe(true)
-    expect(finalState.player.acquired.techniques.activeTechniqueId).toBe(expectedTechnique)
+    expect(finalState.techniques.activeTechniqueId).toBe(expectedTechnique)
 
     const learnedIndex = events.findIndex((event) => event.type === "technique.learned")
     const gained = events.filter(
@@ -398,8 +398,8 @@ describe("v0.15 正式功法与修为速度端到端不变式", () => {
 
     const deathEvents = events.filter((event) => event.type === "character.died")
     expect(deathEvents).toHaveLength(1)
-    expect(finalState.player.life.status).toBe("dead")
-    expect(finalState.player.life.death?.age).toBe(finalState.player.life.naturalLifespan)
+    expect(finalState.life.status).toBe("dead")
+    expect(finalState.life.death?.age).toBe(finalState.life.naturalLifespan)
   })
 
   it("50 局聚合：样本守恒、功法映射零错位、传法结果与学会数量一致", () => {

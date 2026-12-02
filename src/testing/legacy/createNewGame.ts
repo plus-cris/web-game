@@ -4,7 +4,7 @@ import type { WorldTablesConfig } from "../../engine/world/world.types.ts"
 import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
 import { LIFE_CONFIG } from "../../data/life.ts"
 import { WORLD_CONFIG } from "../../data/world.ts"
-import type { LifeConfig } from "../life/life.types.ts"
+import type { LifeConfig } from "../../systems/life/life.types.ts"
 import { generateCharacterGenesis } from "./generateCharacterGenesis.ts"
 
 export interface NewGameOptions {

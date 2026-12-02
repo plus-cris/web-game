@@ -1,8 +1,8 @@
-import type { CoreBus } from "../../core/bus/CoreBus.ts"
+import { emitEvent } from "../../core/index.ts"
+import type { GameModule, ModuleBus } from "../../core/index.ts"
 import { LIFE_CONFIG } from "../../data/life.ts"
 import { calculateInitialLifespan } from "../../systems/life/calculateInitialLifespan.ts"
 import type { LifeConfig } from "../../systems/life/life.types.ts"
-import { emitEvent } from "../../core/contracts/event.ts"
 import { BusRandomSource } from "../rng/index.ts"
 import { lifeDie, lifeInitialize, lifeSettleInitialLifespan } from "./Command.ts"
 import { characterDied } from "./Events.ts"
@@ -32,7 +32,7 @@ export interface LifeModuleOptions {
   readonly life?: LifeConfig
 }
 
-export class LifeModule {
+export class LifeModule implements GameModule {
   private state: LifeState | null = null
   private readonly config: LifeConfig
 
@@ -42,7 +42,7 @@ export class LifeModule {
 
   /** 存档恢复：用既有生命状态原样回填 */
   restore(state: LifeState): void {
-    this.state = state
+    this.state = Object.freeze({ ...state, death: state.death === null ? null : Object.freeze({ ...state.death }) })
   }
 
   /** 只读导出当前 slice（未初始化时为 null） */
@@ -50,7 +50,7 @@ export class LifeModule {
     return this.state
   }
 
-  register(bus: CoreBus): void {
+  register(bus: ModuleBus): void {
     bus.registerCommand(lifeSettleInitialLifespan, ({ constitution }) =>
       calculateInitialLifespan(constitution, new BusRandomSource(bus), this.config),
     )
@@ -58,22 +58,22 @@ export class LifeModule {
       if (this.state !== null) {
         throw new RangeError("life.initialize 不允许重复初始化")
       }
-      this.state = createLifeState(naturalLifespan)
+      this.state = Object.freeze(createLifeState(naturalLifespan))
     })
     bus.registerCommand(lifeDie, (payload) => {
       const current = this.requireState()
       if (current.status === "dead") {
         throw new RangeError("life.die 不允许重复死亡（终局已落地）")
       }
-      this.state = {
+      this.state = Object.freeze({
         ...current,
         status: "dead",
-        death: {
+        death: Object.freeze({
           cause: payload.cause,
           age: payload.age,
           atYear: payload.atYear,
-        },
-      }
+        }),
+      })
       bus.publishEvent(
         emitEvent(characterDied, {
           characterId: payload.characterId,

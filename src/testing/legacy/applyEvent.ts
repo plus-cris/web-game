@@ -1,7 +1,7 @@
-import { applyCultivationEvent } from "../modules/cultivation/index.ts"
-import { recordLifeEvent } from "../modules/life-events/index.ts"
-import type { GameState } from "./GameState.ts"
-import type { DomainEvent } from "./DomainEvent.ts"
+import { applyCultivationEvent } from "../../modules/cultivation/index.ts"
+import { recordLifeEvent } from "../../modules/life-events/index.ts"
+import type { GameState } from "../../engine/GameState.ts"
+import type { DomainEvent } from "../../engine/DomainEvent.ts"
 
 /**
  * 唯一合法的 GameState 修改入口。immutable update，不改入参。

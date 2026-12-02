@@ -1,4 +1,4 @@
-import { defineCommand } from "../../core/contracts/command.ts"
+import { defineCommand } from "../../core/index.ts"
 import type { TechniqueId } from "./StateSchema.ts"
 
 /**
@@ -8,8 +8,7 @@ import type { TechniqueId } from "./StateSchema.ts"
  * - learn：学得功法——Owner 内判定「当时无主修 ⇒ 自动成为主修」
  *   （结算事实，与旧 EffectResolver 翻译时刻判定同口径）并落地
  *   幂等 known 列表，随后发布 technique.learned 事实事件；
- * - 学未知 ID 不在命令层校验（与旧链路一致：表校验在装配期，
- *   未知 ID 的 RangeError 由倍率结算处的查表抛出）。
+ * - 未知 ID 在 Owner 写入或发事件前抛出 RangeError。
  */
 export const techniquesInitialize = defineCommand<"techniques.initialize", void, void>(
   "techniques.initialize",

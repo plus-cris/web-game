@@ -1,4 +1,4 @@
-import type { CoreBus } from "../../core/bus/CoreBus.ts"
+import type { GameModule, ModuleBus } from "../../core/index.ts"
 import { WORLD_CONFIG } from "../../data/world.ts"
 import type { WorldTablesConfig } from "../../engine/world/world.types.ts"
 import { generateWorld } from "../../systems/world/generateWorld.ts"
@@ -26,7 +26,7 @@ export interface WorldModuleOptions {
   readonly tables?: WorldTablesConfig
 }
 
-export class WorldModule {
+export class WorldModule implements GameModule {
   private state: WorldState | null = null
   private readonly tables: WorldTablesConfig
 
@@ -36,7 +36,7 @@ export class WorldModule {
 
   /** 存档恢复：用既有世界事实原样回填（不重新随机） */
   restore(state: WorldState): void {
-    this.state = state
+    this.state = Object.freeze({ ...state })
   }
 
   /** 只读导出当前 slice（未抽取时为 null） */
@@ -44,12 +44,12 @@ export class WorldModule {
     return this.state
   }
 
-  register(bus: CoreBus): void {
+  register(bus: ModuleBus): void {
     bus.registerCommand(worldGenerate, () => {
       if (this.state !== null) {
         throw new RangeError("world.generate 不允许重复抽取（世界事实整局不变）")
       }
-      const world = generateWorld(new BusRandomSource(bus), this.tables)
+      const world = Object.freeze(generateWorld(new BusRandomSource(bus), this.tables))
       this.state = world
       return world
     })

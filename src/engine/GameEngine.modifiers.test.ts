@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { GameEngine } from "./GameEngine.ts"
-import type { CultivationRuntimeOptions } from "./GameEngine.ts"
+import { GameEngine } from "../testing/legacy/GameEngine.ts"
+import type { CultivationRuntimeOptions } from "../testing/legacy/GameEngine.ts"
 import { settleCultivationGain } from "./cultivation/settleCultivationGain.ts"
 import type { DomainEvent } from "./DomainEvent.ts"
 import { LIFE_EVENT_POOLS } from "../data/life-events.ts"

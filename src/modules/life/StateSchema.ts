@@ -1,5 +1,3 @@
-import type { DeathCause, DeathRecord, LifeState } from "../../engine/GameState.ts"
-
 /**
  * Life Module 的持久 State Slice（唯一 Owner：modules/life）。
  *
@@ -9,10 +7,21 @@ import type { DeathCause, DeathRecord, LifeState } from "../../engine/GameState.
  *   开局时 === naturalLifespan；
  * - death：null 表示尚存活；死亡事实只能经 life.die 整体写入；
  * - 剩余寿元 = lifespanLimit - age，属派生值，不持久化。
- *
- * 迁移期说明：类型暂从 engine/GameState.ts 引用，切片 5 收口。
  */
-export type { DeathCause, DeathRecord, LifeState }
+export interface LifeState {
+  status: "alive" | "dead"
+  naturalLifespan: number
+  lifespanLimit: number
+  death: DeathRecord | null
+}
+
+export type DeathCause = "寿尽"
+
+export interface DeathRecord {
+  cause: DeathCause
+  age: number
+  atYear: number
+}
 
 /** 开局构建：naturalLifespan 必须为正有限整数（与旧 createInitialState 同口径） */
 export function createLifeState(naturalLifespan: number): LifeState {

@@ -30,11 +30,9 @@ RNG Module 必须在命令执行前注册。随后调用 `cultivation.initialize
 
 ## 兼容范围
 
-旧 systems / engine / data 入口仅转导出或适配，旧 reducer 委托
-`applyCultivationEvent`。Simulator 继续复用这些生产规则，没有第二份公式。
+旧测试参考引擎委托 `applyCultivationEvent`。模拟器通过生产 Runtime 复用本模块的规则。
 旧策略的完整 GameState 上下文通过泛型兼容；新 Owner 策略只读取自身修炼投影。
 新 Owner 的存档和查询快照不可经引用修改，非法存档和累计修为溢出会抛错。
 合法输入的数值、RNG、Tick、存档字段和 DSL 均不改变。
 
-完整 Runtime 的玩法接线及旧全局 reducer 删除属于整体迁移后续切片；本模块不提前
-创建功法或 Flags Owner。golden / balance 验证现有生产链规则，模块测试独立验证新 Owner。
+生产 Runtime 已接入修炼、功法与标记模块。金标、万局平衡及模块测试覆盖独立规则和整局接线。

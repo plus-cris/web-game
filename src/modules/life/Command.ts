@@ -1,4 +1,4 @@
-import { defineCommand } from "../../core/contracts/command.ts"
+import { defineCommand } from "../../core/index.ts"
 import type { DeathCause } from "./StateSchema.ts"
 import type { InitialLifespanResult } from "../../systems/life/calculateInitialLifespan.ts"
 

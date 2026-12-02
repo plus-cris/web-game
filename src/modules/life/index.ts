@@ -20,3 +20,6 @@ export { characterDied } from "./Events.ts"
 export type { CharacterDiedPayload } from "./Events.ts"
 export { lifeEndgameBlockerQuery, lifeStateQuery } from "./Query.ts"
 export type { LifeEndgameBlocker } from "./Query.ts"
+
+export type { LifeConfig } from "../../systems/life/life.types.ts"
+export type { InitialLifespanResult } from "../../systems/life/calculateInitialLifespan.ts"

@@ -1,0 +1,5 @@
+export { TechniquesModule } from "./Module.ts"
+export { techniquesInitialize, techniquesLearn } from "./Command.ts"
+export { techniqueLearned } from "./Events.ts"
+export { techniquesStateQuery } from "./Query.ts"
+export type { TechniqueId, TechniqueState } from "./StateSchema.ts"

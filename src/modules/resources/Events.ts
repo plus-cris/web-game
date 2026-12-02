@@ -1,4 +1,4 @@
-import { defineEvent } from "../../core/contracts/event.ts"
+import { defineEvent } from "../../core/index.ts"
 import type { ResourceId } from "./StateSchema.ts"
 
 /**

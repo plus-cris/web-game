@@ -14,6 +14,8 @@ import { copyInputData, copyReadonlyData } from "./ReadonlyData.ts"
 /** 组合层通过各 Owner Query 组合数据，Core 不认识业务状态或游戏规则。 */
 export interface RuntimeKernel<TSnapshot, TGameEvent> {
   getSnapshot(): TSnapshot
+  /** 装配层只有在返回值及其全部子对象已冻结时才可开启。 */
+  readonly snapshotsAreImmutable?: true
   isPublicGameEvent(type: string): boolean
   restoreEvent(event: QueuedEvent): TGameEvent
 }
@@ -105,7 +107,8 @@ export class Runtime<TSnapshot, TGameEvent> implements RuntimeAPI<TSnapshot, TGa
 
   getSnapshot(): TSnapshot {
     this.assertActive()
-    return copyReadonlyData(this.kernel.getSnapshot())
+    const snapshot = this.kernel.getSnapshot()
+    return this.kernel.snapshotsAreImmutable ? snapshot : copyReadonlyData(snapshot)
   }
 
   getStatus(): RuntimeStatus {

@@ -1,6 +1,6 @@
 import { emitEvent, issueCommand, timeAdvanced } from "../../core/index.ts"
 import type { Command, GameModule, ModuleBus, Query } from "../../core/index.ts"
-import { rngChance, rngInt, rngNext } from "../rng/index.ts"
+import { BusRandomSource } from "../rng/index.ts"
 import { LIFE_EVENT_POOLS } from "../../data/module/life-events/index.ts"
 import type { Effect } from "./Effect.ts"
 import type { LifeEventPoolDefinition } from "./LifeEventPoolDefinition.ts"
@@ -45,6 +45,7 @@ export class LifeEventsModule implements GameModule {
   getState(): EventHistoryState { return this.state }
 
   register(bus: ModuleBus): void {
+    const random = new BusRandomSource(bus)
     const read = () => ({ ...bus.executeQuery(this.options.context), eventHistory: this.state })
     bus.registerQuery(lifeEventsStateQuery, () => this.state)
     bus.registerCommand(lifeEventsResolveTick, () => {
@@ -63,11 +64,7 @@ export class LifeEventsModule implements GameModule {
             }
           },
           apply: (effect) => bus.dispatchCommand(this.options.effectCommand(effect)),
-        }, this.pools, {
-          next: () => bus.dispatchCommand(issueCommand(rngNext, undefined)),
-          int: (min, max) => bus.dispatchCommand(issueCommand(rngInt, { min, max })),
-          chance: (probability) => bus.dispatchCommand(issueCommand(rngChance, { probability })),
-        })
+        }, this.pools, random)
         return { terminated }
       } finally {
         this.resolving = false

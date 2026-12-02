@@ -2,6 +2,26 @@ import { describe, expect, it } from "vitest"
 import { inspectSourceText } from "./architectureRules.ts"
 
 describe("inspectSourceText", () => {
+  it("生产入口不得接回旧参考引擎，测试仍可运行基线对照", () => {
+    const source = 'const load = () => import("../testing/legacy/GameEngine.ts")'
+    expect(inspectSourceText("src/app/createGameRuntime.ts", source).map(({ rule }) => rule))
+      .toEqual(["production-no-test-code"])
+    expect(inspectSourceText("src/app/createGameRuntime.test.ts", source)).toEqual([])
+  })
+
+  it("跨模块只允许从公开入口导入", () => {
+    const file = "src/modules/life/Module.ts"
+    const source = [
+      'import type { CharacterState } from "../character/StateSchema.ts"',
+      'export { emitEvent } from "../../core/contracts/event.ts"',
+      'type Ref = import("../world/Module.ts").WorldModule',
+      'import { flagSet } from "../flags/index.ts"',
+      'import { state } from "./StateSchema.ts"',
+    ].join("\n")
+    expect(inspectSourceText(file, source).map(({ rule }) => rule))
+      .toEqual(["module-public-api", "module-public-api", "module-public-api"])
+  })
+
   it("Core 禁止通过导入、类型引用或转导出耦合游戏模块与旧引擎", () => {
     const source = [
       'import { LifeModule } from "../../modules/life/index.ts"',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { GameEngine } from "./GameEngine.ts"
+import { GameEngine } from "../testing/legacy/GameEngine.ts"
 import { deepFreeze } from "../testing/deepFreeze.ts"
 import { LIFE_EVENT_POOLS } from "../data/life-events.ts"
 import { CULTIVATION_CONFIG } from "../data/cultivation.ts"

@@ -10,7 +10,7 @@ import { createFlatMultiplierModifiers } from "../../testing/modifierFixtures.ts
 import { StubRng } from "../../testing/stubRng.ts"
 import { testEvent, testOutcomeEvent } from "../../testing/lifeEventFixtures.ts"
 import type { LifeEventOutcome } from "./LifeEventDefinition.ts"
-import { resolveLifeEvent } from "./LifeEventResolver.ts"
+import { resolveLifeEvent } from "../../testing/legacy/LifeEventResolver.ts"
 
 function stateWithConstitution(constitution: number): GameState {
   return createTestGameState({

@@ -162,9 +162,9 @@ describe("npm scripts（管线与入口锁定）", () => {
 
   it("scan / trace 别名经过统一 validate-simulation.ts 入口", () => {
     const scripts = readScripts()
-    expect(scripts["simulate:scan"]).toBe("tsx src/validate-simulation.ts scan")
-    expect(scripts["simulate:trace"]).toBe("tsx src/validate-simulation.ts trace")
-    expect(scripts["simulate:check"]).toBe("tsx src/validate-simulation.ts check")
+    expect(scripts["simulate:scan"]).toBe("node --import tsx src/validate-simulation.ts scan")
+    expect(scripts["simulate:trace"]).toBe("node --import tsx src/validate-simulation.ts trace")
+    expect(scripts["simulate:check"]).toBe("node --import tsx src/validate-simulation.ts check")
   })
 
   it("verify 管线包含双目标 commit Check，且 diff 检查最后执行", () => {
@@ -181,9 +181,10 @@ describe("npm scripts（管线与入口锁定）", () => {
 
   it("golden / balance / anomalies 兼容入口保留", () => {
     const scripts = readScripts()
-    expect(scripts["simulate:golden"]).toBe("tsx src/validate-simulation.ts golden")
-    expect(scripts["simulate:balance"]).toBe("tsx src/validate-simulation.ts balance")
-    expect(scripts["simulate:anomalies"]).toBe("tsx src/validate-simulation.ts anomalies")
-    expect(scripts["simulate"]).toBe("tsx src/simulate.ts")
+    expect(scripts["simulate:golden"]).toBe("node --import tsx src/validate-simulation.ts golden")
+    expect(scripts["simulate:balance"]).toBe("node --import tsx src/validate-simulation.ts balance")
+    expect(scripts["simulate:anomalies"]).toBe("node --import tsx src/validate-simulation.ts anomalies")
+    expect(scripts["simulate"]).toBe("node --import tsx src/simulate.ts")
+    expect(scripts["demo"]).toBe("node --import tsx src/demo.ts")
   })
 })

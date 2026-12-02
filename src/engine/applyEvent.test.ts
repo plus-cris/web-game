@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { applyEvent } from "./applyEvent.ts"
-import { resolveEffect } from "./effects/EffectResolver.ts"
+import { applyEvent } from "../testing/legacy/applyEvent.ts"
+import { resolveEffect } from "../testing/legacy/EffectResolver.ts"
 import { deepFreeze } from "../testing/deepFreeze.ts"
 import { createTestGameState } from "../testing/gameStateFixtures.ts"
 import { createNeutralModifiers } from "../testing/modifierFixtures.ts"

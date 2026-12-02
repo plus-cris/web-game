@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
-import type { DomainEvent } from "../../engine/DomainEvent.ts"
-import { createNewGame } from "../../systems/genesis/createNewGame.ts"
+import { createGameRuntime } from "../../app/createGameRuntime.ts"
+import type { PublicGameEvent } from "../../app/createGameRuntime.ts"
 import { runFullLifeSimulation } from "../cli.ts"
 import type { FullLifeSimulationResult } from "../scenarios/full-life/FullLifeTypes.ts"
 import { runLifeSimulation } from "../scenarios/life/runLifeSimulation.ts"
@@ -28,7 +28,7 @@ export interface AnomalyValidationOptions extends BalanceValidationOptions {
   readonly limit?: number
 }
 
-type CultivationGainedEvent = Extract<DomainEvent, { type: "cultivation.gained" }>
+type CultivationGainedEvent = Extract<PublicGameEvent, { type: "cultivation.gained" }>
 
 function assertPositiveSafeInteger(value: number, label: string): void {
   if (!Number.isSafeInteger(value) || value <= 0) {
@@ -73,7 +73,7 @@ export function collectGoldenValidation(options: GoldenValidationOptions = {}) {
   }
 
   const { finalState, events } = runLifeSimulation({
-    initialState: createNewGame({ seed: lifeSeed }),
+    runtime: createGameRuntime({ seed: lifeSeed }),
     years: 200,
   })
   const cultivationGains = events.filter(
@@ -87,11 +87,11 @@ export function collectGoldenValidation(options: GoldenValidationOptions = {}) {
       seed: lifeSeed,
       eventHash: createHash("sha256").update(JSON.stringify(events)).digest("hex"),
       eventCount: events.length,
-      naturalLifespan: finalState.player.life.naturalLifespan,
-      death: finalState.player.life.death,
-      cultivation: finalState.player.cultivation,
-      techniques: finalState.player.acquired.techniques,
-      resources: finalState.player.acquired.resources,
+      naturalLifespan: finalState.life.naturalLifespan,
+      death: finalState.life.death,
+      cultivation: finalState.cultivation,
+      techniques: finalState.techniques,
+      resources: finalState.resources,
       world: finalState.world,
       flags: finalState.flags,
       sampledCultivationGains: {

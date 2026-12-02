@@ -13,6 +13,15 @@
 
 ---
 
+## 当前生产入口（2026-12-02）
+
+- **Implemented**：模拟器、金标、平衡检查及 demo 全部经 `createGameRuntime`。生产装配注册修炼、资源、功法、人生事件和标记模块。每个模块只写自己的状态，效果通过同步命令结算，寿终当年截断年份推进。
+- **Contract**：旧 `GameEngine`、开局工厂及全局事件结算已退出生产路径，迁到 `src/testing/legacy` 供历史对照测试。支持恢复旧整局状态、迁移前的五项状态和当前完整快照。全部公开游戏事件沿用原有字段与字段顺序。
+- **Tests / Validation**：`npm run verify` 通过，81 个文件中的 873 项测试全绿。回归覆盖寿终、终局封锁、存档隔离、快照恢复、未知功法拒绝及跨模块导入检查。固定种子 `314159` 的事件指纹已纳入自动断言，临时改动抽取权重后能触发失败。金标、万局平衡输出和 demo 与旧版逐字节一致。
+- **Remaining Issues**：部分共享规则、类型和内容表仍保留旧目录结构。生产快照共享已冻结的子状态后，同机万局耗时从直接接线的约 79 秒降到约 41 秒，旧实现约 4 秒。异常时已落地的模块状态沿用 Core 的文档约定，由调用方查询或恢复。
+
+---
+
 ## In Progress
 
 ### Cultivation 修炼模块重构（Completed，2026-09-06）
@@ -75,7 +84,7 @@
 | 金标单局 | `npm run simulate:golden` | ✅ seed=314159，eventHash `408895da86aa1b8e6b515f659d5ffa4d3b1fea72a2d23f5577878dbe61cbf98d`，eventCount 452，寿元 76 |
 | 万局平衡 | `npm run simulate:balance -- --runs 10000 --seed technique-v015` | ✅ naturalLifespan avg 80.0142（min 64 / max 96 / sum 800142）；deathCause 寿尽 100%；finalRealm 大圆满 6405 / 后期 3286 / 中期 293 / 初期 16；finalExp sum 13699469 avg 1369.9469；stageBreakthroughs sum 10000 |
 
-⚠️ golden eventHash **未被任何测试硬编码锁定**（`SimulationValidation.test.ts` 只校验格式与两次运行一致），上述 hash 为重构对照的唯一记录，重构完成后必须逐字节复验。事件 hash 对 JSON.stringify 键插入序敏感——迁移中事件对象字面量的键序必须逐字保持。
+固定种子的 golden eventHash 由 `SimulationValidation.test.ts` 与上表记录对照。事件指纹包含 JSON 字段顺序，迁移时逐字节复验。
 
 #### State Ownership Matrix（目标态）
 
@@ -123,9 +132,9 @@ conditions / effects DSL（`engine/conditions` + `engine/effects`）归 life-eve
 | 1 | 架构盘点 + 本 Matrix + 计划入档；不改行为 | Completed（本文件） |
 | 2 | Core-Bus：通用 Command/Event/Query 契约与实现 + 类型/顺序/错误/确定性测试；不迁移游戏规则 | Completed（`src/core/contracts/` + `src/core/bus/CoreBus.ts`，17 tests；同步非重入 FIFO：publish 返回点保证订阅者已落地、订阅者嵌套发布入队尾、错误传播时清空队列不重放） |
 | 3 | Module 外壳与 Composition Root：`app/createGameRuntime.ts` 装配 + 首个完整闭环模块 `core/clock`（Tick 生命周期 / time.advanced / 中断谓词注入 / 存档 restore）+ Runtime 泛型（公开事件过滤 + 快照组合 kernel 注入）；其余 Module 按"建立即完整"原则并入切片 4 逐个创建（避免空壳往返重写，原因已记录） | Completed（`src/core/runtime/Runtime.ts` + `src/core/clock/` + `src/app/createGameRuntime.ts`；测试 722 → 762，全绿；CLI 子进程测试在全量并发下偶发超时为既有环境噪音，单跑通过且 stash 基线可复现） |
-| 4 | 逐 Module 迁移（顺序：Clock → RNG → Character → World/Genesis/Reincarnation → Resources/Techniques → Cultivation → Life/LifeEvents/Flags），先 Contract 后 Implementation 后 Tests；每迁一个删除旧写入路径；每步跑 golden 对照 | Partial（测试 762 → 809）：Clock（切片 3）+ RNG（next/int/chance/seed 命令 + state 查询 + BusRandomSource 桥接）+ Character（initialize 命令 + snapshot/age/innate 查询 + age 订阅 time.advanced 自主落地）+ World（generate 命令恰好 2×next + state 查询 + 整局不变不变量）+ Reincarnation（Stateless：reincarnate 命令）+ Life（settle_initial_lifespan 恰好 1×int / initialize / die + character.died 事件（键序锁定）+ state/endgame_blocker 查询）+ Genesis（Stateless：new_game 编排，前置检查保证重复开局零 RNG 消耗；消耗序与旧链逐点一致锚点）+ Resources（构造期配置校验 + initialize 初值 + apply_change：Owner 内截断结算（复用 settleResourceChange）→ 落地 after → 发布 resource.changed 完整结算事实（键序锁定）+ state/value 查询；截断为 0 也发事件与旧口径一致）。Composition Root 已升级：装配全部已迁移模块、构造期 genesis 开局、快照组合 time/character/life/world/rng、终局封锁接线（clock blocked 门控 ← life.endgame_blocker 查询，封锁优先于 amount 校验与旧口径一致；带 code 拒绝事件键序 type,command,code,reason 与旧一致）、通用 dispatch/query 暴露。剩：Techniques → Cultivation → LifeEvents → Flags。旧写入路径待全部模块迁完后在切片 5 统一删除（新旧并行、golden 仍走旧链路） |
-| 5 | 移除旧架构：全局 applyEvent switch、GameEngine 游戏编排、旧 deep import、data 平铺重组为 `data/<module>/` | Not Started |
-| 6 | Simulator 与 demo 走生产 Runtime Public API；Runtime 暴露只读 Snapshot / Command Dispatch / Query / 事件订阅 | Not Started |
+| 4 | 每个游戏模块独占写入自己的状态，按同步命令、查询、事件装配整局玩法 | Completed（Runtime 已装配全部生产模块） |
+| 5 | 移除生产路径的旧全局 reducer 和旧引擎，收口历史导入和内容目录 | Partial（旧引擎和 reducer 已退出生产路径，测试对照保留，部分共享类型和内容目录待迁） |
+| 6 | Simulator 与 demo 走生产 Runtime Public API | Completed（整局、投胎、金标、平衡及 demo 已切换） |
 | 7 | 重建 `docs/ARCHITECTURE.md`（按最终代码）、更新 `docs/TESTING.md`、本文件收口 Completed | Not Started |
 
 #### 不变量（每个切片验收必须全部成立）

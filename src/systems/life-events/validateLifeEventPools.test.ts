@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { LIFE_EVENT_POOLS } from "../../data/life-events.ts"
-import { GameEngine } from "../../engine/GameEngine.ts"
+import { GameEngine } from "../../testing/legacy/GameEngine.ts"
 import { createTestGameState } from "../../testing/gameStateFixtures.ts"
 import { testOutcome } from "../../testing/lifeEventFixtures.ts"
 import type { LifeEventDefinition, LifeEventOutcome } from "./LifeEventDefinition.ts"

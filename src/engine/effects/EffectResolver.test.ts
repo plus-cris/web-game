@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { resolveEffect } from "./EffectResolver.ts"
-import type { EffectResolutionContext } from "./EffectResolver.ts"
+import { resolveEffect } from "../../testing/legacy/EffectResolver.ts"
+import type { EffectResolutionContext } from "../../testing/legacy/EffectResolver.ts"
 import { createTestGameState } from "../../testing/gameStateFixtures.ts"
 import { deepFreeze } from "../../testing/deepFreeze.ts"
 import { createNeutralModifiers, createFlatMultiplierModifiers } from "../../testing/modifierFixtures.ts"

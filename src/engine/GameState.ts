@@ -27,36 +27,8 @@ export interface GameTime {
 export type { CultivationStageId, CultivationPhase, CultivationState } from "../modules/cultivation/index.ts"
 import type { CultivationState } from "../modules/cultivation/index.ts"
 
-/**
- * 死因（v0.5）。首期只有寿尽一种；战斗、雷劫等死因由内容迭代扩展。
- * 领域值直接使用中文（v0.8 起废除英文 ID）。
- */
-export type DeathCause = "寿尽"
-
-/**
- * 死亡事实记录：由 applyEvent(character.died) 从事件字段落地，
- * 只能整体写入，不允许部分修改。
- */
-export interface DeathRecord {
-  cause: DeathCause
-  age: number
-  atYear: number
-}
-
-/**
- * 生命状态（v0.12）：status 决定终局命令封锁，death 为 null 表示尚存活。
- *
- * - naturalLifespan：投胎时确定的天生寿元，之后终身不变；
- * - lifespanLimit：当前死亡年龄上限（age >= lifespanLimit 触发寿终），
- *   未来境界延寿只修改它，开局时 === naturalLifespan；
- * - 剩余寿元 = lifespanLimit - age，属派生值，不存入状态。
- */
-export interface LifeState {
-  status: "alive" | "dead"
-  naturalLifespan: number
-  lifespanLimit: number
-  death: DeathRecord | null
-}
+export type { DeathCause, DeathRecord, LifeState } from "../modules/life/index.ts"
+import type { LifeState } from "../modules/life/index.ts"
 
 /**
  * 后天获得状态（v0.9）：与 innate（先天、终身不变）相对，

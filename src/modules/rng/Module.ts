@@ -1,6 +1,5 @@
-import type { ModuleBus } from "../../core/index.ts"
-import type { CoreBus } from "../../core/bus/CoreBus.ts"
-import { issueCommand } from "../../core/contracts/command.ts"
+import { issueCommand } from "../../core/index.ts"
+import type { GameModule, ModuleBus } from "../../core/index.ts"
 import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import { rngChance, rngInt, rngNext, rngSeed } from "./Command.ts"
@@ -16,7 +15,7 @@ import type { RngState } from "./StateSchema.ts"
  *   拒绝路径天然零消耗）；
  * - 不产生游戏事件、不含任何游戏规则。
  */
-export class RngModule {
+export class RngModule implements GameModule {
   private random: SeededRandom
 
   constructor(initial: RngState) {
@@ -33,7 +32,7 @@ export class RngModule {
     return { state: this.random.getState() }
   }
 
-  register(bus: CoreBus): void {
+  register(bus: ModuleBus): void {
     bus.registerCommand(rngNext, () => this.random.next())
     bus.registerCommand(rngInt, ({ min, max }) => this.random.int(min, max))
     bus.registerCommand(rngChance, ({ probability }) => this.random.chance(probability))

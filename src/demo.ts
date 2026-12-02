@@ -14,17 +14,18 @@
  * 运行：npm run demo
  */
 import { runLifeSimulation } from "./simulator/scenarios/life/runLifeSimulation.ts"
-import { createNewGame } from "./systems/genesis/createNewGame.ts"
-import { GameEngine } from "./engine/GameEngine.ts"
+import { createGameRuntime } from "./app/createGameRuntime.ts"
+import type { PublicGameEvent } from "./app/createGameRuntime.ts"
+import { issueCommand } from "./core/index.ts"
+import { cultivationBreakthrough } from "./modules/cultivation/index.ts"
 import { LIFE_EVENT_POOLS } from "./data/life-events.ts"
-import type { DomainEvent } from "./engine/DomainEvent.ts"
 
-/** eventId → poolId：表现层从静态内容表反查分组，DomainEvent 流保持纯净 */
+/** eventId → poolId：表现层从静态内容表反查分组，PublicGameEvent 流保持纯净 */
 const POOL_OF_EVENT = new Map(
   LIFE_EVENT_POOLS.flatMap((pool) => pool.events.map((event) => [event.id, pool.id] as const)),
 )
 
-function renderYear(age: number, yearEvents: readonly DomainEvent[]): string[] {
+function renderYear(age: number, yearEvents: readonly PublicGameEvent[]): string[] {
   const lines = [`${age}岁`]
   let currentPool = ""
   let lastEventLine = -1
@@ -74,19 +75,17 @@ function main(): void {
   // 演示用小型寿元：锁定 26 岁 ⇒ 从 10 岁起的第 17 年触发终局
   // （偏移与体质系数归零，只演示终局链路本身）
   // 经生产工厂投胎：seed 决定命格与寿元，人生 RNG 从投胎结束处延续
-  const base = createNewGame({
+  const base = createGameRuntime({
     seed: 20260901,
     life: { baseLifespan: 26, randomOffsetMin: 0, randomOffsetMax: 0, constitutionFactor: 0 },
+  }).getSnapshot()
+  const runtime = createGameRuntime({
+    restore: { ...base, year: 10, character: { ...base.player.character, age: 10 } },
   })
-  const initialState = {
-    ...base,
-    time: { year: 10 },
-    player: { ...base.player, age: 10 },
-  }
 
-  const { finalState, events } = runLifeSimulation({ initialState, years: 30 })
+  const { finalState, events } = runLifeSimulation({ runtime, years: 30 })
 
-  const years: { age: number; events: DomainEvent[] }[] = []
+  const years: { age: number; events: PublicGameEvent[] }[] = []
   for (const event of events) {
     if (event.type === "time.advanced") {
       years.push({ age: event.to, events: [] })
@@ -110,17 +109,17 @@ function main(): void {
     .filter(([, value]) => value)
     .map(([key]) => key)
 
-  const cultivation = finalState.player.cultivation
-  const resources = finalState.player.acquired.resources
+  const cultivation = finalState.cultivation
+  const resources = finalState.resources
   // v0.13：一局一次的世界事实（投胎链抽取，整局不变）
   console.log(`—— 世界：${finalState.world.qiConcentrationId} × ${finalState.world.backgroundId}`)
   console.log(
-    `—— 模拟结束：${finalState.player.age} 岁，${cultivation.stage}${cultivation.phase ? `·${cultivation.phase}` : ""}，修为 ${cultivation.exp}，seed=20260901`,
+    `—— 模拟结束：${finalState.player.character.age} 岁，${cultivation.stage}${cultivation.phase ? `·${cultivation.phase}` : ""}，修为 ${cultivation.exp}，seed=20260901`,
   )
   console.log(
     `—— 后天资源：气血 ${resources["气血"]} / 灵石 ${resources["灵石"]} / 声望 ${resources["声望"]} / 真气 ${resources["真气"]}`,
   )
-  const death = finalState.player.life.death
+  const death = finalState.life.death
   if (death !== null) {
     console.log(
       `—— 终局：${death.cause}，享年 ${death.age} 岁（第 ${death.atYear} 年）`,
@@ -133,8 +132,7 @@ function main(): void {
 
   // v0.4：人生模拟结束后，玩家尝试一次手动突破（凡人 → 炼气 演示）
   // v0.5：若角色已死亡，此处演示终局命令封锁（GAME_ALREADY_ENDED）
-  const engine = new GameEngine(finalState)
-  const breakthrough = engine.dispatch({ type: "cultivation.breakthrough" })
+  const breakthrough = runtime.dispatch(issueCommand(cultivationBreakthrough, undefined))
   for (const event of breakthrough.events) {
     if (event.type === "cultivation.breakthrough_attempted") {
       console.log(`—— 突破尝试：${event.fromStage} → ${event.toStage}（exp ${event.exp} / 需 ${event.requiredExp}）`)

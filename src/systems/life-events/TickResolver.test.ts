@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { resolveTick } from "./TickResolver.ts"
+import { resolveTick } from "../../testing/legacy/TickResolver.ts"
 import type { LifeEventPoolDefinition } from "./LifeEventPoolDefinition.ts"
 import type { LifeEventDefinition } from "./LifeEventDefinition.ts"
 import type { GameState } from "../../engine/GameState.ts"

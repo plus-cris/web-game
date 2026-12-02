@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs"
-import { relative, resolve, posix } from "node:path"
+import { relative, resolve, posix, sep } from "node:path"
 import ts from "typescript"
 
 export interface ArchitectureViolation {
@@ -35,6 +35,23 @@ function propertyAccessName(node: ts.Node): string | null {
   return `${node.expression.text}.${node.name.text}`
 }
 
+function importedModule(node: ts.Node): ts.Node | undefined {
+  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier
+  if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) return node.argument.literal
+  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) return node.arguments[0]
+  return undefined
+}
+
+function accessesModuleInternals(file: string, target: string): boolean {
+  if (target.startsWith("src/core/") && !file.startsWith("src/core/")) {
+    return !/^src\/core\/(?:[^/]+\/)?index\.ts$/.test(target)
+  }
+  const [, module] = /^src\/modules\/([^/]+)\//.exec(target) ?? []
+  return module !== undefined
+    && !file.startsWith(`src/modules/${module}/`)
+    && target !== `src/modules/${module}/index.ts`
+}
+
 /** 使用 TypeScript AST 检查真实语法节点，避免注释中的规则说明造成误报。 */
 export function inspectSourceText(file: string, sourceText: string): ArchitectureViolation[] {
   const sourceFile = ts.createSourceFile(
@@ -47,21 +64,28 @@ export function inspectSourceText(file: string, sourceText: string): Architectur
   const violations: ArchitectureViolation[] = []
   const engineLayer = isEngineLayer(file)
   const productionFile = !file.endsWith(".test.ts") && !file.endsWith(".test.tsx")
+    && !file.startsWith("src/testing/")
+
+  const inspectDependency = (node: ts.Node, dependency: ts.Node): void => {
+    const moduleName = ts.isStringLiteralLike(dependency) ? dependency.text : null
+    const target = moduleName?.startsWith(".")
+      ? posix.normalize(posix.join(posix.dirname(file), moduleName))
+      : null
+    if (file.startsWith("src/core/") && !target?.startsWith("src/core/")) {
+      violations.push(violation(sourceFile, node, "core-neutrality", "Core 只能依赖自身协议与基础设施"))
+    }
+    if (target === null) return
+    if (target.startsWith("src/testing/") || /\.test\.tsx?$/.test(target)) {
+      violations.push(violation(sourceFile, node, "production-no-test-code", "生产代码不得依赖测试工具或旧参考引擎"))
+    }
+    if (accessesModuleInternals(file, target)) {
+      violations.push(violation(sourceFile, node, "module-public-api", "跨模块必须从公开 index.ts 导入"))
+    }
+  }
 
   const visit = (node: ts.Node): void => {
-    // Core 只依赖自身协议与基础设施；类型导入、转导出和动态导入同样受约束。
-    const dependency =
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) ? node.moduleSpecifier :
-        ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
-          ? node.arguments[0] : undefined
-    if (file.startsWith("src/core/") && productionFile && dependency !== undefined) {
-      const moduleName = ts.isStringLiteral(dependency) ? dependency.text : null
-      const target = moduleName?.startsWith(".")
-        ? posix.normalize(posix.join(posix.dirname(file), moduleName)) : null
-      if (target === null || !target.startsWith("src/core/")) {
-        violations.push(violation(sourceFile, node, "core-neutrality", "Core 只能依赖自身公开协议与基础设施，不能导入游戏规则或外部运行环境"))
-      }
-    }
+    const dependency = importedModule(node)
+    if (productionFile && dependency !== undefined) inspectDependency(node, dependency)
 
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
       const moduleName = node.moduleSpecifier.text
@@ -146,7 +170,7 @@ function collectSourcePaths(directory: string): string[] {
 export function inspectSourceTree(repositoryRoot: string): ArchitectureViolation[] {
   const sourceRoot = resolve(repositoryRoot, "src")
   return collectSourcePaths(sourceRoot).flatMap((absolutePath) => {
-    const file = relative(repositoryRoot, absolutePath)
+    const file = relative(repositoryRoot, absolutePath).split(sep).join("/")
     return inspectSourceText(file, readFileSync(absolutePath, "utf8"))
   })
 }

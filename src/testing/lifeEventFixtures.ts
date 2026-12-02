@@ -1,3 +1,4 @@
+import type { PublicGameEvent } from "../app/createGameRuntime.ts"
 import type { DomainEvent } from "../engine/DomainEvent.ts"
 import type {
   DirectLifeEventDefinition,
@@ -57,7 +58,7 @@ export function testPool(
 }
 
 /** 提取事件流中 life_event.triggered 的 eventId，保持真实发生顺序 */
-export function triggeredIds(events: readonly DomainEvent[]): string[] {
+export function triggeredIds(events: readonly (DomainEvent | PublicGameEvent)[]): string[] {
   return events
     .filter(
       (event): event is Extract<DomainEvent, { type: "life_event.triggered" }> =>

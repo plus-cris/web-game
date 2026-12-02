@@ -11,3 +11,5 @@ export { resourceChanged } from "./Events.ts"
 export type { ResourceChangedPayload } from "./Events.ts"
 export { resourcesStateQuery, resourcesValueQuery } from "./Query.ts"
 export type { ResourcesValuePayload } from "./Query.ts"
+
+export { RESOURCE_IDS } from "../../engine/resources/resource.types.ts"

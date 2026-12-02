@@ -1,4 +1,4 @@
-import { defineQuery } from "../../core/contracts/query.ts"
+import { defineQuery } from "../../core/index.ts"
 import type { LifeState } from "./StateSchema.ts"
 
 /**

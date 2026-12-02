@@ -1,10 +1,10 @@
-import type { CoreBus } from "../../core/bus/CoreBus.ts"
+import { emitEvent } from "../../core/index.ts"
+import type { GameModule, ModuleBus } from "../../core/index.ts"
 import { RESOURCE_CONFIG } from "../../data/resources.ts"
 import { RESOURCE_IDS } from "../../engine/resources/resource.types.ts"
 import type { ResourcesConfig } from "../../engine/resources/resource.types.ts"
 import { validateResourcesConfig } from "../../engine/resources/validateResourcesConfig.ts"
 import { settleResourceChange } from "../../engine/resources/settleResourceChange.ts"
-import { emitEvent } from "../../core/contracts/event.ts"
 import { resourcesApplyChange, resourcesInitialize } from "./Command.ts"
 import { resourceChanged } from "./Events.ts"
 import { resourcesStateQuery, resourcesValueQuery } from "./Query.ts"
@@ -29,7 +29,7 @@ export interface ResourcesModuleOptions {
   readonly config?: ResourcesConfig
 }
 
-export class ResourcesModule {
+export class ResourcesModule implements GameModule {
   private state: ResourcesState | null = null
   private readonly config: ResourcesConfig
 
@@ -43,7 +43,7 @@ export class ResourcesModule {
 
   /** 存档恢复：用既有资源值原样回填 */
   restore(state: ResourcesState): void {
-    this.state = state
+    this.state = Object.freeze({ ...state })
   }
 
   /** 只读导出当前 slice（未初始化时为 null） */
@@ -51,15 +51,15 @@ export class ResourcesModule {
     return this.state
   }
 
-  register(bus: CoreBus): void {
+  register(bus: ModuleBus): void {
     bus.registerCommand(resourcesInitialize, () => {
       if (this.state !== null) {
         throw new RangeError("resources.initialize 不允许重复初始化")
       }
       // 逐项生成全新对象——两次初始化互不共享引用（与旧 createInitialState 同口径）
-      this.state = Object.fromEntries(
+      this.restore(Object.fromEntries(
         RESOURCE_IDS.map((id) => [id, this.config[id].initial]),
-      ) as ResourcesState
+      ) as ResourcesState)
     })
     bus.registerCommand(resourcesApplyChange, (payload) => {
       const state = this.requireState()
@@ -69,7 +69,7 @@ export class ResourcesModule {
         resource: payload.resource,
         requestedDelta: payload.requestedDelta,
       })
-      this.state = { ...state, [payload.resource]: settlement.after }
+      this.state = Object.freeze({ ...state, [payload.resource]: settlement.after })
       bus.publishEvent(
         emitEvent(resourceChanged, {
           characterId: payload.characterId,

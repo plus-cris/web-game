@@ -1,4 +1,4 @@
-import { defineCommand } from "../../core/contracts/command.ts"
+import { defineCommand } from "../../core/index.ts"
 import type { ResourceId } from "./StateSchema.ts"
 import type { ResourceSettlement } from "../../engine/resources/settleResourceChange.ts"
 

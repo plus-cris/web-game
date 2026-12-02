@@ -1,8 +1,7 @@
 # 模拟器使用指南
 
 > 本文是 Simulator 的**用法**说明：入口、参数、退出码、seed 机制与推荐工作流。
-> 架构规范见 `docs/ARCHITECTURE.md`；测试策略见 `docs/TESTING.md`；当前进度见 `docs/DEVELOPMENT_STATUS.md`。
-> 性能数字为 2026-09-04 实测（Apple Silicon），机器与负载不同会有浮动，仅供量级参考。
+> 生产入口的调用约定见 `src/core/README.md`，当前进度见 `docs/DEVELOPMENT_STATUS.md`。
 
 ---
 
@@ -10,7 +9,7 @@
 
 Simulator 是**复用生产引擎**的观测与验证工具，不是第二套规则实现：
 
-- 所有投胎 / 人生 / 突破逻辑来自生产 Scenario（`fullLifeScenario` / `characterGenesisScenario`）；
+- 整局和投胎 Scenario 都调用生产入口 `createGameRuntime`，投胎、人生事件和突破由各模块结算；
 - 检查器读生产表（`CULTIVATION_CONFIG` / `RESOURCE_CONFIG` / `TECHNIQUE_TABLE` / `LIFE_EVENT_POOLS`）派生合法全集，零硬编码复制；
 - 确定性契约：同 master seed + runIndex ⇒ 逐字节相同的单局结果。
 
@@ -25,7 +24,7 @@ npm run verify
 # 快速冒烟：结构检查，秒级（full-life 200 局 / character-genesis 2000 局）
 npm run simulate:check
 
-# 平衡复核：万局 / 十万局（full-life ~3s / character-genesis ~1.4s）
+# 平衡复核：万局 / 十万局
 npm run simulate:check -- --profile balance
 npm run simulate:check -- --target character-genesis --profile balance
 

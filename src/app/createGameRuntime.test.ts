@@ -1,20 +1,48 @@
 import { describe, expect, it } from "vitest"
-import { issueCommand } from "../core/contracts/command.ts"
-import { runQuery } from "../core/contracts/query.ts"
+import { issueCommand, runQuery } from "../core/index.ts"
 import { SeededRandom } from "../engine/rng/SeededRandom.ts"
-import { generateCharacterGenesis } from "../systems/genesis/generateCharacterGenesis.ts"
+import { generateCharacterGenesis } from "../testing/legacy/generateCharacterGenesis.ts"
 import { LIFE_CONFIG } from "../data/life.ts"
 import { WORLD_CONFIG } from "../data/world.ts"
 import { characterInnateQuery } from "../modules/character/index.ts"
 import { lifeDie } from "../modules/life/index.ts"
+import { cultivationBreakthrough } from "../modules/cultivation/index.ts"
 import { rngStateQuery } from "../modules/rng/index.ts"
 import { createGameRuntime } from "./createGameRuntime.ts"
 
-describe("createGameRuntime（切片 4 组合层）", () => {
+describe("createGameRuntime", () => {
+  it("新入口在寿终当年停止推进，后续突破走终局拒绝", () => {
+    const runtime = createGameRuntime({ seed: 314159, interrupted: () => false })
+    const result = runtime.advanceTicks(100)
+    expect(result.executedTicks).toBe(76)
+    expect(result.interrupted).toBe(true)
+    expect(result.events).toHaveLength(452)
+    expect(result.events.at(-1)).toMatchObject({ type: "character.died", age: 76 })
+    expect(runtime.dispatch(issueCommand(cultivationBreakthrough, undefined)).events)
+      .toMatchObject([{ type: "command.rejected", code: "GAME_ALREADY_ENDED" }])
+  })
+
+  it("恢复后修改原存档对象不会改动局内寿元和世界", () => {
+    const snapshot = createGameRuntime({ seed: 314159 }).getSnapshot()
+    const source = structuredClone({
+      year: snapshot.time.year,
+      character: snapshot.player.character ?? failBefore(),
+      life: { ...snapshot.life },
+      world: { ...(snapshot.world ?? failBefore()) },
+      rng: snapshot.rng,
+    })
+    const runtime = createGameRuntime({ restore: source })
+    source.life.lifespanLimit = 1
+    source.world.backgroundId = "黄金大世"
+    expect(runtime.getSnapshot().life).toEqual(snapshot.life)
+    expect(runtime.getSnapshot().world).toEqual(snapshot.world)
+  })
+
   it("UI 订阅看到 Character 与 Clock 同步落地，整条推进命令只通知一次快照", () => {
     const runtime = createGameRuntime({ seed: 42 })
     const observed: number[] = []
-    runtime.subscribe(() => {
+    runtime.subscribe((event) => {
+      if (event.type !== "time.advanced") return
       const snapshot = runtime.getSnapshot()
       expect(snapshot.player.character?.age).toBe(snapshot.time.year)
       observed.push(snapshot.time.year)
@@ -45,13 +73,19 @@ describe("createGameRuntime（切片 4 组合层）", () => {
     })
   })
 
-  it("advanceTicks：公开事件流只含 time.advanced；age 跟随 year（跨 Owner 拆分）", () => {
+  it("advanceTicks：每年先推进时间，再结算人生事件，角色年龄与年份同步", () => {
     const runtime = createGameRuntime({ seed: 42 })
     const outcome = runtime.advanceTicks(3)
     expect(outcome.events).toEqual([
       { type: "time.advanced", from: 0, to: 1 },
+      { type: "life_event.triggered", eventId: "平淡的一天" },
       { type: "time.advanced", from: 1, to: 2 },
+      { type: "life_event.triggered", eventId: "平淡的一天" },
       { type: "time.advanced", from: 2, to: 3 },
+      { type: "life_event.triggered", eventId: "平淡的一天" },
+      { type: "life_event.triggered", eventId: "萍水相逢" },
+      { type: "life_event.outcome_resolved", eventId: "萍水相逢", outcomeId: "得到指点" },
+      { type: "cultivation.gained", characterId: "player", baseAmount: 8, multiplierBps: 10000, amount: 8 },
     ])
     expect(outcome.executedTicks).toBe(3)
     expect(outcome.interrupted).toBe(false)
@@ -66,12 +100,14 @@ describe("createGameRuntime（切片 4 组合层）", () => {
     runtime.subscribeRaw((type) => raw.push(type))
     runtime.subscribe((event) => publicSeen.push(event.type))
     runtime.advanceTicks(1)
-    expect(raw).toEqual(["core.tick_started", "time.advanced", "core.tick_completed"])
-    expect(publicSeen).toEqual(["time.advanced"])
+    expect(raw).toEqual(["core.tick_started", "time.advanced", "life_event.triggered", "core.tick_completed"])
+    expect(publicSeen).toEqual(["time.advanced", "life_event.triggered"])
   })
 
   it("死亡：character.died 进入公开事件流（键序与旧事件一致）；终局封锁后续推进", () => {
-    const runtime = createGameRuntime({ seed: 42 })
+    const runtime = createGameRuntime({ seed: 42, life: {
+      baseLifespan: 100, randomOffsetMin: 0, randomOffsetMax: 0, constitutionFactor: 0,
+    } })
     runtime.advanceTicks(76)
     const outcome = runtime.dispatch(
       issueCommand(lifeDie, { characterId: "player", cause: "寿尽", age: 76, atYear: 76 }),
@@ -157,6 +193,32 @@ describe("createGameRuntime（切片 4 组合层）", () => {
     expect(restored.query(runQuery(rngStateQuery, undefined))).toEqual(saved.rng)
   })
 
+  it("完整快照恢复后，后天状态、事件历史及余生与原局一致", () => {
+    const source = createGameRuntime({ seed: 314159 })
+    const saved = source.advanceTicks(30).snapshot
+    expect(saved.techniques.activeTechniqueId).not.toBeNull()
+    expect(saved.cultivation.exp).toBeGreaterThan(0)
+    expect(Object.keys(saved.eventHistory.occurrences)).not.toHaveLength(0)
+
+    const restored = createGameRuntime({ restore: saved })
+    expect(restored.getSnapshot()).toEqual(saved)
+    expect(restored.advanceTicks(100)).toEqual(source.advanceTicks(100))
+  })
+
+  it("每次快照可共享已冻结的模块状态，旧快照在继续推进后保持原值", () => {
+    const runtime = createGameRuntime({ seed: 314159 })
+    const previous = runtime.advanceTicks(30).snapshot
+    const saved = structuredClone(previous)
+    const freezeChecked = (value: unknown): void => {
+      if (value === null || typeof value !== "object") return
+      expect(Object.isFrozen(value)).toBe(true)
+      for (const child of Object.values(value)) freezeChecked(child)
+    }
+    freezeChecked(previous)
+    freezeChecked(runtime.advanceTicks(100).snapshot)
+    expect(previous).toEqual(saved)
+  })
+
   it("seed 与 restore 校验：必填其一、互斥", () => {
     expect(() => createGameRuntime()).toThrow(RangeError)
     expect(() =>
@@ -169,7 +231,10 @@ describe("createGameRuntime（切片 4 组合层）", () => {
     const outcome = runtime.advanceTicks(10)
     expect(outcome.executedTicks).toBe(1)
     expect(outcome.interrupted).toBe(true)
-    expect(outcome.events).toHaveLength(1)
+    expect(outcome.events).toEqual([
+      { type: "time.advanced", from: 0, to: 1 },
+      { type: "life_event.triggered", eventId: "平淡的一天" },
+    ])
   })
 })
 

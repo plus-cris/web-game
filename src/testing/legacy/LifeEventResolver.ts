@@ -1,16 +1,16 @@
 import type { DomainEvent } from "../../engine/DomainEvent.ts"
 import type { GameState } from "../../engine/GameState.ts"
-import { applyEvent } from "../../engine/applyEvent.ts"
-import { resolveEffect } from "../../engine/effects/EffectResolver.ts"
+import { applyEvent } from "./applyEvent.ts"
+import { resolveEffect } from "./EffectResolver.ts"
 import type { RandomSource } from "../../engine/rng/RandomSource.ts"
 import type { ResourcesConfig } from "../../engine/resources/resource.types.ts"
 import { RESOURCE_CONFIG } from "../../data/resources.ts"
 import {
   deriveGlobalModifiers,
   NEUTRAL_CULTIVATION_GAIN,
-} from "../cultivation/globalModifiers.ts"
-import type { GlobalModifierRuntimeOptions } from "../cultivation/globalModifiers.ts"
-import type { LifeEventDefinition } from "./LifeEventDefinition.ts"
+} from "../../systems/cultivation/globalModifiers.ts"
+import type { GlobalModifierRuntimeOptions } from "../../systems/cultivation/globalModifiers.ts"
+import type { LifeEventDefinition } from "../../systems/life-events/LifeEventDefinition.ts"
 
 export interface LifeEventResolutionResult {
   state: GameState
