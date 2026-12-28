@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
+import { SeededRandom } from "../../modules/rng/index.ts"
 import { runSimulation } from "./SimulationRunner.ts"
 import { MAX_SIMULATION_RUNS } from "./seed.ts"
 import type {

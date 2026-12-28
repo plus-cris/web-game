@@ -1,11 +1,11 @@
+import { TICKS_PER_YEAR, TICKS_PER_SEASON, calendarFromTicks } from "../../core/index.ts"
+import { createLifeState } from "./index.ts"
 import { describe, expect, it } from "vitest"
-import { CoreBus } from "../../core/bus/CoreBus.ts"
-import { runQuery } from "../../core/contracts/query.ts"
-import { ClockModule, advanceTicksCommand, timeAdvanced } from "../../core/clock/index.ts"
-import { issueCommand } from "../../core/contracts/command.ts"
-import { emitEvent } from "../../core/contracts/event.ts"
-import { applyEvent } from "../../testing/legacy/applyEvent.ts"
-import { createTestGameState } from "../../testing/gameStateFixtures.ts"
+import { CoreBus } from "../../core/index.ts"
+import { runQuery } from "../../core/index.ts"
+import { ClockModule, advanceTicksCommand, timeAdvanced } from "../../core/index.ts"
+import { issueCommand } from "../../core/index.ts"
+import { emitEvent } from "../../core/index.ts"
 import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
 import {
   CharacterModule,
@@ -18,7 +18,7 @@ function 建装配(): { bus: CoreBus; character: CharacterModule } {
   const bus = new CoreBus()
   const character = new CharacterModule()
   character.register(bus)
-  bus.dispatchCommand(issueCommand(characterInitialize, { innate: createTestInnateProfile() }))
+  bus.dispatchCommand(issueCommand(characterInitialize, { innate: createTestInnateProfile(), naturalLifespan: 80 }))
   return { bus, character }
 }
 
@@ -27,11 +27,11 @@ describe("CharacterModule", () => {
     const bus = new CoreBus()
     const character = new CharacterModule()
     character.register(bus)
-    bus.dispatchCommand(issueCommand(characterInitialize, { innate: createTestInnateProfile() }))
+    bus.dispatchCommand(issueCommand(characterInitialize, { innate: createTestInnateProfile(), naturalLifespan: 80 }))
     expect(character.getState()?.id).toBe("player")
     expect(character.getState()?.age).toBe(0)
     expect(() =>
-      bus.dispatchCommand(issueCommand(characterInitialize, { innate: createTestInnateProfile() })),
+      bus.dispatchCommand(issueCommand(characterInitialize, { innate: createTestInnateProfile(), naturalLifespan: 80 })),
     ).toThrow(RangeError)
   })
 
@@ -42,12 +42,10 @@ describe("CharacterModule", () => {
     expect(() => bus.executeQuery(runQuery(characterAgeQuery, undefined))).toThrow(RangeError)
   })
 
-  it("订阅 time.advanced 落地 age，增量与旧 applyEvent 一致（行为兼容锚点）", () => {
+  it("订阅 time.advanced 落地 age，按事件增量更新（行为兼容锚点）", () => {
     const { bus, character } = 建装配()
-    const legacy = createTestGameState()
     bus.publishEvent(emitEvent(timeAdvanced, { from: 0, to: 1 }))
-    const legacyNext = applyEvent(legacy, { type: "time.advanced", from: 0, to: 1 })
-    expect(character.getState()?.age).toBe(legacyNext.player.age)
+    expect(character.getState()?.age).toBe(1)
   })
 
   it("支持跨年增量（from 3 → to 7 时 age +4，与旧语义一致）", () => {
@@ -60,27 +58,27 @@ describe("CharacterModule", () => {
     const bus = new CoreBus()
     const character = new CharacterModule()
     character.register(bus)
-    bus.dispatchCommand(issueCommand(characterInitialize, { innate: createTestInnateProfile() }))
+    bus.dispatchCommand(issueCommand(characterInitialize, { innate: createTestInnateProfile(), naturalLifespan: 80 }))
     const clock = new ClockModule()
     clock.register(bus)
-    const outcome = bus.dispatchCommand(issueCommand(advanceTicksCommand, { amount: 12 }))
-    expect(outcome.executedTicks).toBe(12)
+    const outcome = bus.dispatchCommand(issueCommand(advanceTicksCommand, { amount: 12 * TICKS_PER_YEAR }))
+    expect(outcome.executedTicks).toBe(12 * TICKS_PER_YEAR)
     expect(character.getState()?.age).toBe(12)
-    expect(clock.getState().year).toBe(12)
+    expect(calendarFromTicks(clock.getState().ticks).year).toBe(12)
   })
 
   it("订阅顺序：Character 先注册时，后注册的订阅者读到当年最新 age", () => {
     const bus = new CoreBus()
     const character = new CharacterModule()
     character.register(bus)
-    bus.dispatchCommand(issueCommand(characterInitialize, { innate: createTestInnateProfile() }))
+    bus.dispatchCommand(issueCommand(characterInitialize, { innate: createTestInnateProfile(), naturalLifespan: 80 }))
     let observed = -1
     bus.subscribe(timeAdvanced, () => {
       observed = bus.executeQuery(runQuery(characterAgeQuery, undefined)).age
     })
     const clock = new ClockModule()
     clock.register(bus)
-    bus.dispatchCommand(issueCommand(advanceTicksCommand, { amount: 1 }))
+    bus.dispatchCommand(issueCommand(advanceTicksCommand, { amount: 1 * TICKS_PER_YEAR }))
     expect(observed).toBe(1)
   })
 
@@ -99,27 +97,26 @@ describe("CharacterModule", () => {
   it("restore 回填存档状态（跳过 initialize）", () => {
     const innate = createTestInnateProfile()
     const character = new CharacterModule()
-    character.restore({ id: "player", age: 33, innate })
-    expect(character.getState()).toEqual({ id: "player", age: 33, innate })
+    character.restore({ id: "player", age: 33, innate, life: createLifeState(80) })
+    expect(character.getState()).toEqual({ id: "player", age: 33, innate, life: createLifeState(80) })
   })
 
-  it("Character 自身零事件发布（纯订阅者，事件流不被污染）", () => {
+  it("初始化和年龄推进不额外发布角色事件", () => {
     const bus = new CoreBus()
     const character = new CharacterModule()
     character.register(bus)
-    bus.dispatchCommand(issueCommand(characterInitialize, { innate: createTestInnateProfile() }))
+    bus.dispatchCommand(issueCommand(characterInitialize, { innate: createTestInnateProfile(), naturalLifespan: 80 }))
     const clock = new ClockModule()
     clock.register(bus)
     const { events } = bus.withEventTrace(() =>
-      bus.dispatchCommand(issueCommand(advanceTicksCommand, { amount: 2 })),
+      bus.dispatchCommand(issueCommand(advanceTicksCommand, { amount: 2 * TICKS_PER_YEAR })),
     )
-    expect(events.map((event) => event.type)).toEqual([
-      "core.tick_started",
-      "time.advanced",
-      "core.tick_completed",
-      "core.tick_started",
-      "time.advanced",
-      "core.tick_completed",
-    ])
+    expect(events.map((event) => event.type)).toEqual(
+      Array.from({ length: 2 * TICKS_PER_YEAR }, (_, index) => (index + 1) % TICKS_PER_YEAR === 0
+        ? ["core.tick_started", "time.advanced", "time.season_advanced", "core.tick_completed"]
+        : (index + 1) % TICKS_PER_SEASON === 0
+          ? ["core.tick_started", "time.season_advanced", "core.tick_completed"]
+          : ["core.tick_started", "core.tick_completed"]).flat(),
+    )
   })
 })

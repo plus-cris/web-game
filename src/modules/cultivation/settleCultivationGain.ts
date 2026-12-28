@@ -5,7 +5,7 @@
  * 不修改入参——上下文（倍率快照）由调用方在结算时刻显式提供。
  *
  * 结算事实一旦发生即不可变：CultivationGainedEvent 携带 baseAmount /
- * multiplierBps / amount 三个字段完整记录，applyEvent 只累加 amount，
+ * multiplierBps / amount 三个字段完整记录，Cultivation 只累加 amount，
  * 不得读取配置或重新计算（禁止二次乘倍率）。
  *
  * 口径沿用 v0.13：BPS 整数，10000 = ×1。

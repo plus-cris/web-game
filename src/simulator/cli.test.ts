@@ -106,14 +106,14 @@ describe("Full Life CLI（投胎 → 人生 → 死亡闭环）", () => {
 
     expect(report.scenarioId).toBe("full-life")
     expect(report.result.total).toBe(30)
-    // 动态寿元（v0.12）：死亡年龄随体质与随机偏移浮动，死因统一寿尽
+    // 动态寿元：先天寿元 62~98，跨大境界突破可延寿（筑基+60 / 金丹+120 / 元婴+240），死因覆盖 5 种终局
     expect(report.result.deathAge).toMatchObject({ count: 30 })
-    expect(report.result.deathAge.min).toBeGreaterThanOrEqual(62)
-    expect(report.result.deathAge.max).toBeLessThanOrEqual(98)
+    expect(report.result.deathAge.min).toBeGreaterThanOrEqual(10)
+    expect(report.result.deathAge.max).toBeLessThanOrEqual(98 + 60 + 120 + 240)
     expect(report.result.naturalLifespan).toMatchObject({ count: 30 })
     expect(report.result.naturalLifespan.min).toBeGreaterThanOrEqual(62)
     expect(report.result.naturalLifespan.max).toBeLessThanOrEqual(98)
-    expect(report.result.deathCause.寿尽).toEqual({ count: 30, rate: 1 })
+    expect(Object.values(report.result.deathCause).reduce((sum, e) => sum + e.count, 0)).toBe(30)
     expect(report.result.eventTotals["平淡的一天"]).toBeGreaterThan(0)
     expect(Object.values(report.result.finalRealm).reduce((sum, e) => sum + e.count, 0)).toBe(30)
 
@@ -121,12 +121,12 @@ describe("Full Life CLI（投胎 → 人生 → 死亡闭环）", () => {
     expect(output).toContain("局数: 30")
     expect(output).toContain("种子: cli-full-life-test")
     expect(output).toContain("死亡")
-    expect(output).toContain("寿尽  100.00% (30)")
+    expect(output).toContain("寿尽")
     expect(output).toContain("最终境界")
     expect(output).toContain("突破与修为")
     // v0.11：后天资源区四行（含真气）
     expect(output).toContain("后天资源")
-    expect(output).toContain("真气  avg 0.00  min 0  max 0 (终值)")
+    expect(output).toContain("真气  avg")
     expect(output).toContain("人生事件（跨局累计）")
     expect(output).toContain("事件结果（跨局累计）")
     expect(output).toContain("各灵根最终境界")

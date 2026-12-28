@@ -17,6 +17,7 @@ export interface ResourceChangedPayload {
   readonly requestedDelta: number
   readonly appliedDelta: number
   readonly after: number
+  readonly maximum?: number | null
 }
 
 export const resourceChanged = defineEvent<"resource.changed", ResourceChangedPayload>(

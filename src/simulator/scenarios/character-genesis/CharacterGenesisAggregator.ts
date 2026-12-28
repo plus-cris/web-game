@@ -1,9 +1,9 @@
-import { ATTRIBUTE_KEYS, BRANCH_ELEMENT, ELEMENTS } from "../../../data/reincarnation.ts"
-import type { Affinity, Element } from "../../../engine/CharacterProfile.ts"
+import { ATTRIBUTE_KEYS, BRANCH_ELEMENT, ELEMENTS } from "../../../data/module/rebirth/index.ts"
+import type { Affinity, Element } from "../../../modules/character/index.ts"
 import {
   QI_CONCENTRATION_IDS,
   WORLD_BACKGROUND_IDS,
-} from "../../../engine/world/world.types.ts"
+} from "../../../modules/world/index.ts"
 import type { SimulationAggregator } from "../../core/SimulationTypes.ts"
 import { addNumericValue, createNumericSummary } from "../../stats/NumericSummary.ts"
 import {

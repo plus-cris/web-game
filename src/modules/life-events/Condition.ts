@@ -81,3 +81,43 @@ export type Condition =
       /** 尚无主修功法（v0.15）：activeTechniqueId === null。零 RNG */
       type: "technique.none"
     }
+  | {
+      /** 境界下限（含）：playerRealmIndex >= targetLowerIndex。零 RNG */
+      type: "realm.at_least"
+      stage: string
+      phase?: string | null
+    }
+  | {
+      /** 境界上限（含）：playerRealmIndex <= targetUpperIndex。零 RNG */
+      type: "realm.at_most"
+      stage: string
+      phase?: string | null
+    }
+  | {
+      /** 突破修为条件已满足（phase=小境界，stage=大境界）。零 RNG */
+      type: "breakthrough.ready"
+      kind: "phase" | "stage"
+    }
+  | {
+      /** 剩余寿元严格不足 years 年（且未寿尽）。零 RNG */
+      type: "life.remaining_years_under"
+      years: number
+    }
+  | {
+      /** 已加入任一宗门：(ctx.sectId ?? null) !== null。零 RNG */
+      type: "sect.joined"
+    }
+  | {
+      /** 尚未加入宗门：(ctx.sectId ?? null) === null。零 RNG */
+      type: "sect.none"
+    }
+  | {
+      /** 当前所属宗门匹配：ctx.sectId === condition.sectId。零 RNG */
+      type: "sect.is"
+      sectId: string
+    }
+  | {
+      /** 试炼塔最高通关层数下限：(ctx.pagodaHighestFloor ?? 0) >= condition.floor。零 RNG */
+      type: "pagoda.at_least"
+      floor: number
+    }

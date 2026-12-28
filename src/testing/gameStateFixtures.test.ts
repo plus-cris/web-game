@@ -34,7 +34,7 @@ describe("createTestGameState", () => {
       },
       flags: { joined_sect: true },
       eventHistory: {
-        occurrences: { 云游老道: { count: 1, lastTriggeredAt: 18 } },
+        occurrences: { 云游老道: { count: 1, lastTriggeredSeason: 18 } },
       },
     })
 
@@ -50,7 +50,7 @@ describe("createTestGameState", () => {
     expect(state.flags).toEqual({ joined_sect: true })
     expect(state.eventHistory.occurrences["云游老道"]).toEqual({
       count: 1,
-      lastTriggeredAt: 18,
+      lastTriggeredSeason: 18,
     })
   })
 

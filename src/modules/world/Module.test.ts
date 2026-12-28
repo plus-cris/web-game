@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest"
-import { CoreBus } from "../../core/bus/CoreBus.ts"
-import { issueCommand } from "../../core/contracts/command.ts"
-import { runQuery } from "../../core/contracts/query.ts"
-import { WORLD_CONFIG } from "../../data/world.ts"
+import { CoreBus } from "../../core/index.ts"
+import { issueCommand } from "../../core/index.ts"
+import { runQuery } from "../../core/index.ts"
+import { WORLD_CONFIG } from "../../data/module/world/index.ts"
 import type {
   QiConcentrationTable,
   WorldBackgroundTable,
   WorldTablesConfig,
-} from "../../engine/world/world.types.ts"
-import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
-import { generateWorld } from "../../systems/world/generateWorld.ts"
+} from "./index.ts"
+import { SeededRandom } from "../rng/index.ts"
+import { generateWorld } from "./index.ts"
 import { BusRandomSource, RngModule, createRngState } from "../rng/index.ts"
 import {
   WorldModule,

@@ -1,4 +1,4 @@
-import type { RandomSource } from "../engine/rng/RandomSource.ts"
+import type { RandomSource } from "../modules/rng/index.ts"
 
 /**
  * 统一桩 RNG（测试结构精简切片 2）：预置 next() 序列 + 分方法消耗计数。

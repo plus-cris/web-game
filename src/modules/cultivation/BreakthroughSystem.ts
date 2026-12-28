@@ -1,10 +1,9 @@
 import type { BreakthroughState } from "./Query.ts"
 import type { CultivationState } from "./StateSchema.ts"
-import type { CultivationEvent as DomainEvent } from "./Events.ts"
+import type { CultivationEvent as DomainEvent, CultivationRejectedEvent } from "./Events.ts"
 import type { BreakthroughCommand } from "./Command.ts"
 import type { RandomSource } from "../rng/index.ts"
 import type {
-  AdvancingCultivationNode,
   CultivationConfig,
   CultivationNodeDefinition,
   MajorBreakthroughStrategy,
@@ -14,7 +13,7 @@ import type {
  * 突破纯查询：只产出修炼事实，不改 State；Owner 通过 applyCultivationEvent 落地。
  * 阈值 / 概率 / 阶段顺序全部来自注入的 CultivationConfig，本文件零数值。
  *
- * RNG 消耗语义（调用方 GameEngine 据此写回状态）：
+ * RNG 消耗语义（BusRandomSource 经 RNG Owner 命令更新状态）：
  *   拒绝（exp 不足 / 顶点 / 状态或配置非法）——零消耗；
  *   phase 突破——必成功，零消耗；
  *   stage 突破——经 strategy 消耗随机（默认实现恰好一次 next()），成败同耗。
@@ -49,58 +48,32 @@ export const probabilityMajorBreakthrough: MajorBreakthroughStrategy = {
   },
 }
 
+/** 同一份资格判定供界面预览和命令结算；这里只查表，不抽取随机数。 */
+export function inspectBreakthrough(config: CultivationConfig, cultivation: CultivationState) {
+  const node = findNodeByState(config, cultivation)
+  const rejection = (code: CultivationRejectedEvent["code"], reason: string) => ({ code, reason })
+  if (!node) return { available: false as const, target: null, blocked: rejection("CULTIVATION_STATE_INVALID",
+    `当前修炼状态 (${cultivation.stage}, ${cultivation.phase}) 不在配置的节点链上`) }
+  if (node.next === null) return { available: false as const, target: null, blocked: rejection("CULTIVATION_APEX_REACHED",
+    `已达当前体系最高节点 ${node.id}，无可突破目标`) }
+
+  const nextNode = config.nodes.find(candidate => candidate.id === node.next)
+  if (!nextNode) return { available: false as const, target: null, blocked: rejection("CULTIVATION_CONFIG_INVALID",
+    `节点 ${node.id} 的 next 指向不存在的节点 ${node.next}`) }
+  const target = { node, nextNode }
+  if (cultivation.exp < node.requiredExp) {
+    return { available: false as const, target, blocked: rejection("CULTIVATION_EXP_INSUFFICIENT",
+      `突破需要累计修为 ${node.requiredExp}，当前 ${cultivation.exp}`) }
+  }
+  return { available: true as const, target, blocked: null }
+}
+
 export function planBreakthrough<TState extends BreakthroughState>(input: BreakthroughPlanInput<TState>): DomainEvent[] {
   const { state, config, strategy, rng, command } = input
   const cultivation = state.player.cultivation
-
-  const node = findNodeByState(config, cultivation)
-  if (node === undefined) {
-    return [
-      {
-        type: "command.rejected",
-        command,
-        code: "CULTIVATION_STATE_INVALID",
-        reason: `当前修炼状态 (${cultivation.stage}, ${cultivation.phase}) 不在配置的节点链上`,
-      },
-    ]
-  }
-
-  if (node.next === null) {
-    return [
-      {
-        type: "command.rejected",
-        command,
-        code: "CULTIVATION_APEX_REACHED",
-        reason: `已达当前体系最高节点 ${node.id}，无可突破目标`,
-      },
-    ]
-  }
-
-  // 窄化依据：node.next !== null ⇒ Advancing 节点（Apex 分支 next 恒为 null）
-  const advancing: AdvancingCultivationNode = node
-  const nextNode = config.nodes.find((candidate) => candidate.id === advancing.next)
-  if (nextNode === undefined) {
-    return [
-      {
-        type: "command.rejected",
-        command,
-        code: "CULTIVATION_CONFIG_INVALID",
-        reason: `节点 ${advancing.id} 的 next 指向不存在的节点 ${advancing.next}`,
-      },
-    ]
-  }
-
-  if (cultivation.exp < advancing.requiredExp) {
-    return [
-      {
-        type: "command.rejected",
-        command,
-        code: "CULTIVATION_EXP_INSUFFICIENT",
-        reason: `突破需要累计修为 ${advancing.requiredExp}，当前 ${cultivation.exp}`,
-      },
-    ]
-  }
-
+  const eligibility = inspectBreakthrough(config, cultivation)
+  if (!eligibility.available) return [{ type: "command.rejected", command, ...eligibility.blocked }]
+  const { node: advancing, nextNode } = eligibility.target
   const characterId = state.player.id
   const kind: "phase" | "stage" = nextNode.stage === advancing.stage ? "phase" : "stage"
 

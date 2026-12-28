@@ -3,7 +3,7 @@ import { createTestAttributes, createTestInnateProfile } from "./characterFixtur
 import type {
   Bazi,
   CharacterInnateProfile,
-} from "../engine/CharacterProfile.ts"
+} from "../modules/character/index.ts"
 
 describe("createTestInnateProfile", () => {
   it("返回完整命格：八字四柱 / 主灵根 / 亲和 / 天赋 / 五属性", () => {
@@ -75,7 +75,7 @@ describe("createTestAttributes", () => {
 })
 
 describe("类型契约（编译期）", () => {
-  it("CharacterInnateProfile 完整覆盖 ReincarnationResult 字段", () => {
+  it("CharacterInnateProfile 完整覆盖 RebirthResult 字段", () => {
     // 结构等价断言：fixture 能被直接当作先天资料使用，
     // 且八字 / 属性字段类型可赋值（类型层由 strict 编译保证）
     const profile: CharacterInnateProfile = createTestInnateProfile()

@@ -1,11 +1,10 @@
-import type { PublicGameEvent } from "../app/createGameRuntime.ts"
-import type { DomainEvent } from "../engine/DomainEvent.ts"
+import type { DomainEvent } from "../app/GameEvent.ts"
 import type {
   DirectLifeEventDefinition,
   LifeEventDefinition,
   LifeEventOutcome,
-} from "../systems/life-events/LifeEventDefinition.ts"
-import type { LifeEventPoolDefinition } from "../systems/life-events/LifeEventPoolDefinition.ts"
+} from "../modules/life-events/index.ts"
+import type { LifeEventPoolDefinition } from "../modules/life-events/index.ts"
 
 /**
  * LifeEvent / Pool 构造 fixture（测试结构精简切片 2 统一）：
@@ -58,7 +57,7 @@ export function testPool(
 }
 
 /** 提取事件流中 life_event.triggered 的 eventId，保持真实发生顺序 */
-export function triggeredIds(events: readonly (DomainEvent | PublicGameEvent)[]): string[] {
+export function triggeredIds(events: readonly DomainEvent[]): string[] {
   return events
     .filter(
       (event): event is Extract<DomainEvent, { type: "life_event.triggered" }> =>

@@ -1,4 +1,4 @@
-import type { Bazi } from "../../engine/CharacterProfile.ts"
+import type { Bazi } from "../../modules/character/index.ts"
 import { deriveSimulationSeed, MAX_SIMULATION_RUNS } from "../core/seed.ts"
 import { characterGenesisScenario } from "../scenarios/character-genesis/CharacterGenesisScenario.ts"
 import type { CharacterGenesisSample } from "../scenarios/character-genesis/CharacterGenesisTypes.ts"

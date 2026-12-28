@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { NEUTRAL_CULTIVATION_GAIN } from "../systems/cultivation/globalModifiers.ts"
+import { NEUTRAL_CULTIVATION_GAIN } from "../modules/cultivation/index.ts"
 import { createFlatMultiplierModifiers, createNeutralModifiers } from "./modifierFixtures.ts"
 
 describe("modifierFixtures（全局修正 fixture）", () => {

@@ -1,5 +1,8 @@
+import { execFile } from "node:child_process"
+import { promisify } from "node:util"
+import { fileURLToPath } from "node:url"
 import { readFileSync } from "node:fs"
-import { describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it } from "vitest"
 import {
   resolveVerifySimulationExitCode,
   runSimulationGate,
@@ -41,9 +44,16 @@ function makeReport(target: SimulationCheckTarget, failFirstCheck: boolean): Sim
   }
 }
 
+// 同步模拟在独立进程运行，Vitest 工作线程可随时回传状态。
+async function runProductionGate(): Promise<SimulationGateSummary> {
+  const entry = fileURLToPath(new URL("../../verify-simulation.ts", import.meta.url))
+  const { stdout } = await promisify(execFile)(process.execPath, ["--import", "tsx", entry], { timeout: 120000 })
+  return JSON.parse(stdout) as SimulationGateSummary
+}
+
 describe("runSimulationGate（verify:simulation 门禁）", () => {
-  it("双目标全部通过（生产 runner 实跑 commit 档默认局数）", () => {
-    const summary = runSimulationGate()
+  it("双目标全部通过（生产 runner 实跑 commit 档默认局数）", async () => {
+    const summary = await runProductionGate()
     expect(summary.kind).toBe("verify-simulation")
     expect(summary.passed).toBe(true)
     expect(summary.targets.map((target) => target.target)).toEqual(["full-life", "character-genesis"])
@@ -90,12 +100,18 @@ describe("runSimulationGate（verify:simulation 门禁）", () => {
     expect(resolveVerifySimulationExitCode(summary)).toBe(1)
   })
 
-  it("两次运行摘要逐字节一致且可 JSON round-trip", () => {
-    const first = runSimulationGate()
-    const second = runSimulationGate()
-    expect(JSON.stringify(first)).toBe(JSON.stringify(second))
-    const roundTripped = JSON.parse(JSON.stringify(first)) as SimulationGateSummary
-    expect(roundTripped).toEqual(first)
+  describe("两批完整月度人生的确定性", () => {
+    let first: SimulationGateSummary
+    // 每局现在包含数十场逐行动战斗；两批仍各自运行 200 人生 / 2000 生成。
+    // 使用统一的长模拟时限，不减少样本或省略第二批确定性比较。
+    beforeAll(async () => { first = await runProductionGate() })
+
+    it("第二批与第一批摘要逐字节一致且可 JSON round-trip", async () => {
+      const second = await runProductionGate()
+      expect(JSON.stringify(first)).toBe(JSON.stringify(second))
+      const roundTripped = JSON.parse(JSON.stringify(first)) as SimulationGateSummary
+      expect(roundTripped).toEqual(first)
+    })
   })
 })
 
@@ -162,9 +178,9 @@ describe("npm scripts（管线与入口锁定）", () => {
 
   it("scan / trace 别名经过统一 validate-simulation.ts 入口", () => {
     const scripts = readScripts()
-    expect(scripts["simulate:scan"]).toBe("node --import tsx src/validate-simulation.ts scan")
-    expect(scripts["simulate:trace"]).toBe("node --import tsx src/validate-simulation.ts trace")
-    expect(scripts["simulate:check"]).toBe("node --import tsx src/validate-simulation.ts check")
+    expect(scripts["simulate:scan"]).toBe("tsx src/validate-simulation.ts scan")
+    expect(scripts["simulate:trace"]).toBe("tsx src/validate-simulation.ts trace")
+    expect(scripts["simulate:check"]).toBe("tsx src/validate-simulation.ts check")
   })
 
   it("verify 管线包含双目标 commit Check，且 diff 检查最后执行", () => {
@@ -181,10 +197,9 @@ describe("npm scripts（管线与入口锁定）", () => {
 
   it("golden / balance / anomalies 兼容入口保留", () => {
     const scripts = readScripts()
-    expect(scripts["simulate:golden"]).toBe("node --import tsx src/validate-simulation.ts golden")
-    expect(scripts["simulate:balance"]).toBe("node --import tsx src/validate-simulation.ts balance")
-    expect(scripts["simulate:anomalies"]).toBe("node --import tsx src/validate-simulation.ts anomalies")
-    expect(scripts["simulate"]).toBe("node --import tsx src/simulate.ts")
-    expect(scripts["demo"]).toBe("node --import tsx src/demo.ts")
+    expect(scripts["simulate:golden"]).toBe("tsx src/validate-simulation.ts golden")
+    expect(scripts["simulate:balance"]).toBe("tsx src/validate-simulation.ts balance")
+    expect(scripts["simulate:anomalies"]).toBe("tsx src/validate-simulation.ts anomalies")
+    expect(scripts["simulate"]).toBe("tsx src/simulate.ts")
   })
 })

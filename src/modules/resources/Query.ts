@@ -22,3 +22,14 @@ export const resourcesValueQuery = defineQuery<
   ResourcesValuePayload,
   number
 >("resources.value")
+
+import type { ResourcesConfig } from "./resource.types.ts"
+import type { ShieldSource } from "../battle/index.ts"
+import type { WorldProtectionState } from "./WorldProtection.ts"
+export interface ResourceBattleContext {
+  readonly maxHp: number; readonly maxQi: number; readonly shieldPower: number
+  readonly shields: readonly ShieldSource[]; readonly season: number
+  readonly characterId: string; readonly year: number; readonly alive: boolean
+}
+export const resourceCapsQuery = defineQuery<"resources.caps", void, ResourcesConfig>("resources.caps")
+export const worldProtectionQuery = defineQuery<"resources.world_protection", void, WorldProtectionState>("resources.world_protection")

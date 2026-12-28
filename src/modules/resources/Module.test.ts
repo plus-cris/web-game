@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { CoreBus } from "../../core/bus/CoreBus.ts"
-import { issueCommand } from "../../core/contracts/command.ts"
-import { runQuery } from "../../core/contracts/query.ts"
-import { applyEvent } from "../../testing/legacy/applyEvent.ts"
-import { createTestGameState } from "../../testing/gameStateFixtures.ts"
-import { RESOURCE_CONFIG } from "../../data/resources.ts"
-import { settleResourceChange } from "../../engine/resources/settleResourceChange.ts"
-import type { ResourcesConfig } from "../../engine/resources/resource.types.ts"
+import { CoreBus } from "../../core/index.ts"
+import { issueCommand } from "../../core/index.ts"
+import { runQuery } from "../../core/index.ts"
+import { RESOURCE_CONFIG } from "../../data/module/resources/index.ts"
+import { settleResourceChange } from "./settleResourceChange.ts"
+import type { ResourcesConfig } from "./resource.types.ts"
 import {
-  ResourcesModule,
+  ResourcesModule, worldProtectionQuery,
   resourceChanged,
   resourcesApplyChange,
   resourcesInitialize,
@@ -114,7 +112,7 @@ describe("ResourcesModule", () => {
     ])
   })
 
-  it("落地语义与旧 applyEvent(resource.changed) 一致（只写 after，不重算）", () => {
+  it("命令只结算一次，声望下限保持历史数值", () => {
     const { bus, module } = 建装配()
     bus.dispatchCommand(issueCommand(resourcesInitialize, undefined))
     bus.dispatchCommand(
@@ -124,16 +122,7 @@ describe("ResourcesModule", () => {
         requestedDelta: -150,
       }),
     )
-    const legacy = applyEvent(createTestGameState(), {
-      type: "resource.changed",
-      characterId: "player",
-      resource: "声望",
-      before: 0,
-      requestedDelta: -150,
-      appliedDelta: -100,
-      after: -100,
-    })
-    expect(module.getState()?.声望).toBe(legacy.player.acquired.resources.声望)
+    expect(module.getState()?.声望).toBe(-100)
   })
 
   it("查询只读：state / value 不变更状态；未初始化时显式失败", () => {
@@ -168,4 +157,46 @@ describe("ResourcesModule", () => {
     module.restore({ 气血: 33, 灵石: 7, 声望: -2, 真气: 0 })
     expect(module.getState()).toEqual({ 气血: 33, 灵石: 7, 声望: -2, 真气: 0 })
   })
+})
+
+it("Resources 恢复、配置和查询隔离输入；坏恢复不替换状态", () => {
+  const config = structuredClone(RESOURCE_CONFIG)
+  const { bus, module } = 建装配(config)
+  const initial = { 气血: 100, 灵石: 0, 声望: 0, 真气: 0 }
+  module.restore(initial)
+  initial.气血 = 1
+  config.气血.max = 1
+  expect(bus.executeQuery(runQuery(resourcesStateQuery, undefined)).气血).toBe(100)
+  expect(Reflect.set(module.getState()!, "气血", 0)).toBe(false)
+  const before = module.getState()
+  expect(() => module.restore({ ...initial, 气血: -1 })).toThrow("资源存档非法")
+  expect(module.getState()).toBe(before)
+  bus.dispatchCommand(issueCommand(resourcesApplyChange, { characterId: "player", resource: "气血", requestedDelta: 5 }))
+  expect(module.getState()?.气血).toBe(100)
+})
+
+it("命令产生的有限小数可恢复；无上限资源溢出时拒绝且保持原状态", () => {
+  const { bus, module } = 建装配()
+  bus.dispatchCommand(issueCommand(resourcesInitialize, undefined))
+  bus.dispatchCommand(issueCommand(resourcesApplyChange, { characterId: "player", resource: "灵石", requestedDelta: 0.5 }))
+  const restored = new ResourcesModule()
+  restored.restore(module.getState()!)
+  expect(restored.getState()?.灵石).toBe(0.5)
+  module.restore({ 气血: 100, 灵石: Number.MAX_VALUE, 声望: 0, 真气: 0 })
+  const before = module.getState()
+  expect(() => bus.dispatchCommand(issueCommand(resourcesApplyChange, { characterId: "player", resource: "灵石", requestedDelta: Number.MAX_VALUE }))).toThrow("超出有限数范围")
+  expect(module.getState()).toBe(before)
+})
+
+
+it("战外护盾查询不能通过嵌套引用修改 Owner，恢复输入也隔离", () => {
+  const { bus, module } = 建装配()
+  const input = { base: 12, sources: { 盾: { waiting: true, readyAt: 0, cooldown: 3 } } }
+  module.restoreProtection(input)
+  input.base = 999; input.sources.盾.cooldown = 6
+  const view = bus.executeQuery(runQuery(worldProtectionQuery, undefined))
+  expect(view.base).toBe(12); expect(view.sources.盾?.cooldown).toBe(3)
+  expect(Reflect.set(view, "base", 999)).toBe(false)
+  expect(Reflect.set(view.sources.盾!, "cooldown", 6)).toBe(false)
+  expect(bus.executeQuery(runQuery(worldProtectionQuery, undefined))).toEqual(view)
 })

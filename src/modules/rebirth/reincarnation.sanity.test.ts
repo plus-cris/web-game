@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest"
+import {
+  ATTRIBUTE_KEYS,
+  BRANCH_WEIGHT,
+  EARTHLY_BRANCHES,
+  ELEMENTS,
+  SIXTY_JIAZI,
+} from "../../data/module/rebirth/index.ts"
+import type { RandomSource } from "../rng/index.ts"
+import { generateAttributes } from "./index.ts"
+import { getBranchElement, getStemElement } from "./index.ts"
+import type { Bazi, CharacterAttributes, Element } from "./index.ts"
+
+function emptyElementTotals(): Record<Element, number> {
+  return { 木: 0, 火: 0, 土: 0, 金: 0, 水: 0 }
+}
+
+class CyclingIntegerRng implements RandomSource {
+  private value = 5
+
+  next(): number {
+    return 0
+  }
+
+  int(): number {
+    const result = this.value
+    this.value = this.value === 15 ? 5 : this.value + 1
+    return result
+  }
+
+  chance(probability: number): boolean {
+    return this.next() < probability
+  }
+}
+
+function monoElementBazi(element: Element): Bazi {
+  const pillarByElement = {
+    木: { stem: "甲", branch: "寅" },
+    火: { stem: "丙", branch: "巳" },
+    土: { stem: "戊", branch: "辰" },
+    金: { stem: "庚", branch: "申" },
+    水: { stem: "壬", branch: "子" },
+  } as const
+  const pillar = pillarByElement[element]
+  return { year: pillar, month: pillar, day: pillar, hour: pillar }
+}
+
+describe("投胎规则统计性质", () => {
+  it("六十甲子按地支权重枚举后，五种日干主灵根各占 20%", () => {
+    // v0.12 起日柱抽取只有地支权重（档位权重体系已删除）
+    const weights = emptyElementTotals()
+    let totalWeight = 0
+
+    for (const pillar of SIXTY_JIAZI) {
+      const weight = BRANCH_WEIGHT[pillar.branch]
+      weights[getStemElement(pillar.stem)] += weight
+      totalWeight += weight
+    }
+
+    for (const element of ELEMENTS) {
+      expect(weights[element] / totalWeight).toBeCloseTo(0.2, 12)
+    }
+  })
+
+  it("地支权重按五行汇总后完全平衡", () => {
+    const weights = emptyElementTotals()
+    for (const branch of EARTHLY_BRANCHES) {
+      weights[getBranchElement(branch)] += BRANCH_WEIGHT[branch]
+    }
+    expect(weights).toEqual({ 木: 2, 火: 2, 土: 2, 金: 2, 水: 2 })
+  })
+
+  // 切片 4：原「实际批量生成时，主灵根与四柱地支五行均接近各 20%」
+  // （100_000 次循环）已迁入 Simulator——character-genesis 检查器
+  // mainRoot.distribution 与 branchElement.distribution（balance 档
+  // 100_000 局，±0.01 容差与原断言一致）。
+  // 原「实际 SeededRandom.int(5,15) 大样本均值接近 10」（100_000 次循环）
+  // 由 attributes.average 等价替代：属性 = int(5,15) 基值 + 五行修正，
+  // 四柱均衡下修正期望为 0，故五项属性均值 ≈ 10 ⇔ 抽取链健康。
+  // 均见 src/simulator/validation/CharacterGenesisChecks.ts。
+
+  it("[5,15] 均匀序列叠加五行平衡样本后，五项属性均值均为 10", () => {
+    const rng = new CyclingIntegerRng()
+    const totals: CharacterAttributes = {
+      constitution: 0,
+      intelligence: 0,
+      willpower: 0,
+      charisma: 0,
+      luck: 0,
+    }
+    const sampleCount = 55
+
+    for (let sample = 0; sample < sampleCount; sample++) {
+      const element = ELEMENTS[sample % ELEMENTS.length]
+      if (element === undefined) {
+        throw new Error("五行配置不能为空")
+      }
+      const attributes = generateAttributes(monoElementBazi(element), rng)
+      for (const key of ATTRIBUTE_KEYS) {
+        totals[key] += attributes[key]
+      }
+    }
+
+    for (const key of ATTRIBUTE_KEYS) {
+      expect(totals[key] / sampleCount).toBe(10)
+    }
+  })
+})

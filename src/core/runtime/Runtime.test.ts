@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { CoreBus } from "../bus/CoreBus.ts"
+import { CoreBus } from "../bus/index.ts"
 import { defineCommand, issueCommand } from "../contracts/command.ts"
 import { defineEvent, emitEvent } from "../contracts/event.ts"
-import { Runtime } from "./Runtime.ts"
-import type { RuntimeKernel } from "./Runtime.ts"
+import { Runtime } from "./index.ts"
+import type { RuntimeKernel } from "./index.ts"
 import { defineQuery, runQuery, EngineReentrancyError } from "../contracts/index.ts"
 
 interface 测试快照 {

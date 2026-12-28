@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { Element } from "../../engine/CharacterProfile.ts"
+import type { Element } from "../../modules/character/index.ts"
 import { runFullLifeSimulation } from "../cli.ts"
 import type { FullLifeSimulationResult } from "../scenarios/full-life/FullLifeTypes.ts"
 import { NO_TECHNIQUE_KEY } from "../scenarios/full-life/FullLifeTypes.ts"
@@ -115,7 +115,7 @@ describe("checkFullLifeResult（纯检查器）", () => {
     // 不经 as 断言——与"存档数据出现未知键"的真实场景同形
     const illegalKey: FullLifeSimulationResult = {
       ...result,
-      deathCause: Object.assign({}, result.deathCause, { 天劫: { count: 0, rate: 0 } }),
+      deathCause: Object.assign({}, result.deathCause, { 未知死因: { count: 0, rate: 0 } }),
     }
     expect(failedIds(checkFullLifeResult(illegalKey, 3, "commit"))).toContain("deathCause.keys")
   })
@@ -133,7 +133,7 @@ describe("checkFullLifeResult（纯检查器）", () => {
     const result = baselineResult()
     const tampered: FullLifeSimulationResult = {
       ...result,
-      finalRealm: { ...result.finalRealm, "金丹:初期": { count: 0, rate: 0 } },
+      finalRealm: { ...result.finalRealm, "化神:初期": { count: 0, rate: 0 } },
     }
     expect(failedIds(checkFullLifeResult(tampered, 3, "commit"))).toContain("finalRealm.keys")
   })
@@ -288,7 +288,7 @@ describe("checkFullLifeResult（纯检查器）", () => {
       ...result,
       realmByElement: {
         ...result.realmByElement,
-        木: { ...result.realmByElement["木"], "金丹:初期": { count: 0, rate: 0 } },
+        木: { ...result.realmByElement["木"], "化神:初期": { count: 0, rate: 0 } },
       },
     }
     expect(failedIds(checkFullLifeResult(tampered, 3, "balance"))).toContain("realmByElement.keys")

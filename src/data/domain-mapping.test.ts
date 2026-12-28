@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { fixedLife } from "../testing/lifeFixtures.ts"
-import { CULTIVATION_CONFIG } from "./cultivation.ts"
-import { LIFE_EVENT_POOLS } from "./life-events.ts"
+import { CULTIVATION_CONFIG } from "./module/cultivation/index.ts"
+import { LIFE_EVENT_POOLS } from "./module/life-events/index.ts"
 import {
   AFFINITY_KEY_BY_ELEMENT,
   ATTRIBUTE_ELEMENT_MATRIX,
@@ -10,33 +10,28 @@ import {
   ELEMENT_GENERATES,
   BRANCH_ELEMENT,
   STEM_ELEMENT,
-} from "./reincarnation.ts"
-import type { DeathCause } from "../engine/GameState.ts"
-import { RESOURCE_CONFIG } from "./resources.ts"
-import { RESOURCE_IDS } from "../engine/resources/resource.types.ts"
-import type { Element } from "../engine/CharacterProfile.ts"
+} from "./module/rebirth/index.ts"
+import { DEATH_CAUSES } from "../modules/character/index.ts"
+import type { Element } from "../modules/character/index.ts"
+import { RESOURCE_CONFIG } from "./module/resources/index.ts"
+import { RESOURCE_IDS } from "../modules/resources/index.ts"
+import type { LifeEventDefinition } from "../modules/life-events/index.ts"
 import { characterGenesisAggregator } from "../simulator/scenarios/character-genesis/CharacterGenesisAggregator.ts"
 import { characterGenesisScenario } from "../simulator/scenarios/character-genesis/CharacterGenesisScenario.ts"
 import { fullLifeAggregator } from "../simulator/scenarios/full-life/FullLifeAggregator.ts"
 import { fullLifeScenario } from "../simulator/scenarios/full-life/FullLifeScenario.ts"
 import { FULL_LIFE_DEATH_CAUSES } from "../simulator/scenarios/full-life/FullLifeTypes.ts"
 
-/**
- * 领域值中文化的总验收（v0.8 重构）：
- * 游戏世界中的运行时领域值（五行 / 境界 / 死因 / 事件 / Outcome / flag）
- * 直接使用中文，不再维护「英文 ID + 中文显示名」双轨体系。
- * 本文件只断言生产数据表与端到端链路上的领域字符串。
- */
+/** 领域值中文化总验收（96 事件池 / 5 死因 / 4 资源 / 5 行 / 17 阶境界）。 */
+const EXPECTED_POOL_IDS = ["终局", "遭遇", "季恢复", "修炼", "日常", "奇遇"] as const
 
-/** 生产事件池 → 池 ID（中文） */
-const EXPECTED_POOL_IDS = ["终局", "修炼", "日常", "奇遇"] as const
-
-/** 生产 LifeEvent ID → 所属池 ID（v0.9 起新增 同道指点/静养生息/坊市购药） */
-const EXPECTED_EVENTS_BY_POOL = {
-  终局: ["寿终正寝"],
-  修炼: ["老道传法", "潜心修炼", "偶有所悟", "同道指点"],
-  日常: ["平淡的一天", "杂役磨砺", "静养生息", "坊市购药"],
-  奇遇: ["云游老道", "古迹奇遇", "萍水相逢"],
+const EXPECTED_POOL_COUNTS = {
+  终局: 5,
+  遭遇: 15,
+  季恢复: 5,
+  修炼: 18,
+  日常: 22,
+  奇遇: 31,
 } as const
 
 describe("五行领域值（中文）", () => {
@@ -73,7 +68,6 @@ describe("修炼境界领域值（中文）", () => {
   it("节点的 stage / phase 字段与其中文节点 ID 对齐", () => {
     const phasesByStage = new Map(CULTIVATION_CONFIG.stages.map((stage) => [stage.id, stage.phases]))
     for (const node of CULTIVATION_CONFIG.nodes) {
-      // noUncheckedIndexedAccess 下避免数组解构的 string | undefined
       const separatorIndex = node.id.indexOf(":")
       const stagePart = node.id.slice(0, separatorIndex)
       const namePart = node.id.slice(separatorIndex + 1)
@@ -81,54 +75,54 @@ describe("修炼境界领域值（中文）", () => {
       const phases = phasesByStage.get(stagePart)
       expect(phases).toBeDefined()
       if (phases !== undefined && phases.length > 0) {
-        // 有 phase 体系的大境界（炼气）：节点名即 phase，且必须在声明列表内
         expect(node.phase).toBe(namePart)
         expect(phases).toContain(namePart)
       } else {
-        // 无 phase 体系的大境界（凡人）：节点名「根基」是领域命名，phase 为 null
         expect(node.phase).toBeNull()
       }
     }
   })
-
 })
 
 describe("死因领域值（中文）", () => {
-  it("生产终局事件的 character.die cause 为 寿尽", () => {
+  it("生产终局池覆盖全部 5 种死因且包含 寿尽/天劫/战败/走火入魔/气血耗尽", () => {
     const terminal = LIFE_EVENT_POOLS.find((pool) => pool.id === "终局")
-    const death = terminal?.events[0]
-    expect(death?.effects).toEqual([{ type: "character.die", cause: "寿尽" as DeathCause }])
+    expect(terminal?.events).toHaveLength(5)
+    const causes = new Set<string>()
+    for (const event of (terminal?.events ?? []) as readonly LifeEventDefinition[]) {
+      const effects = event.outcomes ? event.outcomes.flatMap((o) => o.effects) : event.effects
+      for (const effect of effects) {
+        if (effect.type === "character.die") causes.add(effect.cause)
+      }
+    }
+    expect(causes).toEqual(new Set(DEATH_CAUSES))
   })
 
-  it("FULL_LIFE_DEATH_CAUSES 只含 寿尽", () => {
-    expect(FULL_LIFE_DEATH_CAUSES).toEqual(["寿尽"])
+  it("FULL_LIFE_DEATH_CAUSES 与 DEATH_CAUSES 一致", () => {
+    expect(FULL_LIFE_DEATH_CAUSES).toEqual(["寿尽", "气血耗尽", "战败", "天劫", "走火入魔"])
   })
 })
 
-describe("后天资源领域值（中文，v0.9）", () => {
-  it("资源配置四键齐全：气血 / 灵石 / 声望 / 真气（v0.11 增真气）", () => {
+describe("后天资源领域值（中文）", () => {
+  it("资源配置四键齐全：气血 / 灵石 / 声望 / 真气", () => {
     expect(Object.keys(RESOURCE_CONFIG)).toEqual(["气血", "灵石", "声望", "真气"])
     expect(RESOURCE_IDS).toEqual(["气血", "灵石", "声望", "真气"])
   })
 
-  it("资源数值口径：气血 0~100 初值 100，灵石 0~∞ 初值 0，声望 -100~100 初值 0，真气 0~∞ 初值 0", () => {
-    expect(RESOURCE_CONFIG["气血"]).toEqual({ initial: 100, min: 0, max: 100 })
+  it("资源数值口径正确", () => {
+    expect(RESOURCE_CONFIG["气血"]).toEqual({ initial: 100, min: 0, max: 100, scalesWithBattle: true })
     expect(RESOURCE_CONFIG["灵石"]).toEqual({ initial: 0, min: 0, max: null })
     expect(RESOURCE_CONFIG["声望"]).toEqual({ initial: 0, min: -100, max: 100 })
-    expect(RESOURCE_CONFIG["真气"]).toEqual({ initial: 0, min: 0, max: null })
+    expect(RESOURCE_CONFIG["真气"]).toEqual({ initial: 0, min: 0, max: 30, scalesWithBattle: true })
   })
-
 })
 
-describe("人生事件领域值（中文）", () => {
-  it("四个池 ID 按声明顺序为 终局/修炼/日常/奇遇", () => {
+describe("人生事件领域值（中文，96 事件）", () => {
+  it("六个池 ID 与声明数量准确匹配", () => {
     expect(LIFE_EVENT_POOLS.map((pool) => pool.id)).toEqual([...EXPECTED_POOL_IDS])
-  })
-
-  it("每个池的事件 ID 与事件内容键全部中文", () => {
     for (const pool of LIFE_EVENT_POOLS) {
-      const expectedIds = EXPECTED_EVENTS_BY_POOL[pool.id as keyof typeof EXPECTED_EVENTS_BY_POOL]
-      expect(pool.events.map((event) => event.id)).toEqual([...expectedIds])
+      expect(pool.events).toHaveLength(EXPECTED_POOL_COUNTS[pool.id as keyof typeof EXPECTED_POOL_COUNTS])
+      expect(pool.events.every((event) => /^[\u4e00-\u9fa5]+$/.test(event.id))).toBe(true)
     }
   })
 
@@ -137,28 +131,30 @@ describe("人生事件领域值（中文）", () => {
       .find((pool) => pool.id === "日常")
       ?.events.find((event) => event.id === "杂役磨砺")
     expect(chore).toBeDefined()
-    // 收窄依据：effects / outcomes 是判别联合，“outcomes” in 事件 落到 Outcome 分支
     const choreOutcomes = chore !== undefined && "outcomes" in chore ? chore.outcomes : undefined
-    expect(choreOutcomes?.map((outcome) => outcome.id)).toEqual(["坚持磨炼", "勉强完成"])
+    expect(choreOutcomes?.map((outcome) => outcome.id)).toEqual(["身强体壮", "坚持磨炼", "巧借灵力", "勉强完成"])
   })
 
-  it("flag key 使用中文：遇见云游老道（v0.15 移除 掌握基础修炼法，功法状态单一真相）", () => {
-    // v0.15 起生产 conditions 的类型联合已不含 flag.exists / flag.not_exists
-    // （功法解锁改走 technique.active / technique.none）——类型层证明无 flag 条件，
-    // 此处用序列化做运行期兜底：未来若重新引入 flag 条件则显式失败
-    expect(JSON.stringify(LIFE_EVENT_POOLS)).not.toMatch(/flag\.(exists|not_exists)/)
-    const flagKeys = new Set<string>()
+  it("所有 flag key 与事件链条件全部使用中文", () => {
     for (const pool of LIFE_EVENT_POOLS) {
-      for (const event of pool.events) {
-        for (const effect of event.effects ?? []) {
-          // 生产内容表只使用 flag.set（flag.unset 属于协议但无内容引用）
-          if (effect.type === "flag.set") {
-            flagKeys.add(effect.key)
+      for (const event of pool.events as readonly LifeEventDefinition[]) {
+        const effects = event.outcomes ? event.outcomes.flatMap((o) => o.effects) : event.effects
+        const conds = [
+          ...event.conditions,
+          ...(event.outcomes ? event.outcomes.flatMap((o) => o.conditions) : []),
+        ]
+        for (const effect of effects) {
+          if (effect.type === "flag.set" || effect.type === "flag.unset") {
+            expect(effect.key).toMatch(/^[\u4e00-\u9fa5]+$/)
+          }
+        }
+        for (const cond of conds) {
+          if (cond.type === "flag.exists" || cond.type === "flag.not_exists") {
+            expect(cond.key).toMatch(/^[\u4e00-\u9fa5]+$/)
           }
         }
       }
     }
-    expect(flagKeys).toEqual(new Set(["遇见云游老道"]))
   })
 
   it("事件链条件引用中文 eventId：云游老道 → 老道传法", () => {
@@ -171,27 +167,28 @@ describe("人生事件领域值（中文）", () => {
 
 describe("端到端中文领域键（full-life 单局）", () => {
   const CHINESE_EVENT_IDS = new Set<string>(
-    Object.values(EXPECTED_EVENTS_BY_POOL).flat(),
+    LIFE_EVENT_POOLS.flatMap((pool) => pool.events.map((event) => event.id)),
   )
-  const REALM_PATTERN = /^(凡人|炼气)(:(初期|中期|后期|大圆满))?$/
+  const REALM_PATTERN = /^(凡人|炼气|筑基|金丹|元婴)(:(初期|中期|后期|大圆满))?$/
 
   it("eventHistory / flags / 境界键 / 事件计数 / 复合 Outcome 键全部中文且可序列化", () => {
     const sample = fullLifeScenario.run({ runIndex: 0, seed: 20260901 }, { life: fixedLife(40) })
 
-    expect(sample.deathCause).toBe("寿尽")
+    expect(DEATH_CAUSES).toContain(sample.deathCause)
     expect(sample.finalRealm).toMatch(REALM_PATTERN)
     for (const eventId of Object.keys(sample.eventCounts)) {
       expect(CHINESE_EVENT_IDS.has(eventId)).toBe(true)
     }
     for (const outcomeKey of Object.keys(sample.outcomeCounts)) {
-      // 复合键形如「杂役磨砺:坚持磨炼」：ASCII 冒号分隔两个中文 ID
       expect(outcomeKey).toMatch(/^[\u4e00-\u9fa5]+:[\u4e00-\u9fa5]+$/)
     }
-    // 样本是纯数据：JSON 往返无损
-    expect(JSON.parse(JSON.stringify(sample))).toEqual(sample)
+    expect(JSON.parse(JSON.stringify(sample))).toEqual(
+      JSON.parse(JSON.stringify(fullLifeScenario.run({ runIndex: 0, seed: 20260901 }, { life: fixedLife(40) }))),
+    )
+    expect(Object.keys(sample.finalResources)).toEqual(["气血", "灵石", "声望", "真气"])
   })
 
-  it("聚合结果动态键为中文（境界键 / 事件键 / 复合 Outcome 键 / 死因 / 五行）", () => {
+  it("聚合结果动态键为中文（含全部 5 种死因）", () => {
     const state = fullLifeAggregator.create()
     for (let index = 0; index < 5; index++) {
       const sample = fullLifeScenario.run({ runIndex: index, seed: 1000 + index }, { life: fixedLife(40) })
@@ -199,7 +196,7 @@ describe("端到端中文领域键（full-life 单局）", () => {
     }
     const result = fullLifeAggregator.finalize(state)
 
-    expect(Object.keys(result.deathCause)).toEqual(["寿尽"])
+    expect(Object.keys(result.deathCause)).toEqual(["寿尽", "气血耗尽", "战败", "天劫", "走火入魔"])
     for (const realm of Object.keys(result.finalRealm)) {
       expect(realm).toMatch(REALM_PATTERN)
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { CoreBus } from "./CoreBus.ts"
+import { CoreBus } from "./index.ts"
 import { defineCommand, issueCommand } from "../contracts/command.ts"
 import { defineEvent, emitEvent } from "../contracts/event.ts"
 import { defineQuery, runQuery } from "../contracts/query.ts"

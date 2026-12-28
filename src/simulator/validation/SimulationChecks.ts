@@ -1,9 +1,9 @@
-import { LIFE_EVENT_POOLS } from "../../data/life-events.ts"
-import { CULTIVATION_CONFIG } from "../../data/cultivation.ts"
-import { ELEMENTS } from "../../data/reincarnation.ts"
-import { RESOURCE_CONFIG } from "../../data/resources.ts"
-import { TECHNIQUE_TABLE } from "../../data/techniques.ts"
-import { RESOURCE_IDS } from "../../engine/resources/resource.types.ts"
+import { LIFE_EVENT_POOLS } from "../../data/module/life-events/index.ts"
+import { CULTIVATION_CONFIG } from "../../data/module/cultivation/index.ts"
+import { ELEMENTS } from "../../data/module/rebirth/index.ts"
+import { RESOURCE_CONFIG } from "../../data/module/resources/index.ts"
+import { TECHNIQUE_TABLE } from "../../data/module/techniques/index.ts"
+import { RESOURCE_IDS } from "../../modules/resources/index.ts"
 import { runFullLifeSimulation } from "../cli.ts"
 import {
   FULL_LIFE_DEATH_CAUSES,
@@ -133,10 +133,12 @@ function collectCommitChecks(result: FullLifeSimulationResult, expectedRuns: num
       continue
     }
     const definition = RESOURCE_CONFIG[id]
-    const upper = definition.max === null ? Number.POSITIVE_INFINITY : definition.max
+    const maximum = result.resourceCapMaxima?.[id] === undefined ? definition.max : result.resourceCapMaxima[id]
+    const upper = maximum === null ? Number.POSITIVE_INFINITY : maximum
     const withinBounds = summary.min >= definition.min && summary.max <= upper
     const structure = checkNumericSummary(summary, expectedRuns, `resources.${id}`, `资源 ${id}`, {
       allowNegativeValues: true,
+      allowFractionalValues: "scalesWithBattle" in definition && definition.scalesWithBattle,
     })
     if (structure.length === 1 && structure[0] !== undefined) {
       const base = structure[0]

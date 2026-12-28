@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { SeededRandom } from "../../../engine/rng/SeededRandom.ts"
-import { generateCharacterGenesis } from "../../../testing/legacy/generateCharacterGenesis.ts"
-import { calculatePracticeEfficiency } from "../../../systems/cultivation/practiceEfficiency.ts"
-import { TECHNIQUE_TABLE } from "../../../data/techniques.ts"
+import { SeededRandom } from "../../../modules/rng/index.ts"
+import { generateGameSetup } from "../../../app/generateGameSetup.ts"
+import { calculatePracticeEfficiency } from "../../../modules/cultivation/index.ts"
+import { TECHNIQUE_TABLE } from "../../../data/module/techniques/index.ts"
 import { characterGenesisScenario } from "./CharacterGenesisScenario.ts"
 import type { CharacterGenesisGrade, CharacterGenesisTalentId } from "./CharacterGenesisTypes.ts"
 
@@ -19,7 +19,7 @@ const CASES = [
 describe("characterGenesisScenario", () => {
   it.each(CASES)("seed=$seed 通过生产生成链投影 $grade 样本", ({ seed, grade, talents }) => {
     const context = { runIndex: 7, seed }
-    const productionResult = generateCharacterGenesis(new SeededRandom(seed))
+    const productionResult = generateGameSetup(new SeededRandom(seed))
     const sample = characterGenesisScenario.run(context, {})
     // v0.15：期望倍率 = 匹配主灵根的凡品基础功法（element / cap / +1000 加成全部来自功法表）
     const expectedTechnique = TECHNIQUE_TABLE.techniques.find(
@@ -58,7 +58,7 @@ describe("characterGenesisScenario", () => {
   it("v0.12：affinity 与 naturalLifespan 直接来自生产链结算结果", () => {
     const context = { runIndex: 0, seed: 42 }
     const sample = characterGenesisScenario.run(context, {})
-    const productionResult = generateCharacterGenesis(new SeededRandom(42))
+    const productionResult = generateGameSetup(new SeededRandom(42))
 
     expect(sample.affinity).toEqual(productionResult.innate.affinity)
     expect(sample.naturalLifespan).toBe(productionResult.initialLifespan.total)

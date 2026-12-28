@@ -1,0 +1,109 @@
+{
+  "uuid": "user_schema",
+  "spirit_point": 0,
+  "rebirth_time": 0,
+  "current_game": {
+    "version": 1,
+    "seed": 314159,
+    "state": {
+      "ticks": 0,
+      "rng": {
+        "state": 314159
+      },
+      "world": {
+        "qiConcentrationId": "灵气平常",
+        "backgroundId": "百宗并立"
+      },
+      "character": {
+        "id": "player",
+        "age": 0,
+        "innate": {
+          "bazi": {
+            "year": { "stem": "甲", "branch": "子" },
+            "month": { "stem": "丙", "branch": "寅" },
+            "day": { "stem": "甲", "branch": "午" },
+            "hour": { "stem": "戊", "branch": "辰" }
+          },
+          "mainRootElement": "木",
+          "affinity": {
+            "wood": 35,
+            "fire": 20,
+            "earth": 15,
+            "metal": 15,
+            "water": 15
+          },
+          "sameElementCount": 2,
+          "innateTalent": {
+            "rarity": "NONE"
+          },
+          "attributes": {
+            "constitution": 10,
+            "intelligence": 10,
+            "willpower": 10,
+            "charisma": 10,
+            "luck": 10
+          }
+        },
+        "life": {
+          "status": "alive",
+          "naturalLifespan": 76,
+          "lifespanLimit": 76,
+          "death": null
+        }
+      },
+      "cultivation": {
+        "stage": "凡人",
+        "phase": null,
+        "exp": 0
+      },
+      "resources": {
+        "气血": 100,
+        "灵石": 0,
+        "声望": 0,
+        "真气": 0
+      },
+      "worldProtection": {
+        "base": 0,
+        "sources": {}
+      },
+      "techniques": {
+        "knownTechniqueIds": [],
+        "activeTechniqueId": null,
+        "knownArtIds": [],
+        "equippedArtIds": [],
+        "activeCooldowns": {},
+        "worldBuff": null
+      },
+      "flags": {},
+      "eventHistory": {
+        "occurrences": {},
+        "pending": null
+      },
+      "battle": {
+        "report": null,
+        "visible": 0
+      },
+      "inventory": {
+        "counts": {},
+        "equipped": {
+          "weapon": null,
+          "armor": null,
+          "accessory": null
+        }
+      },
+      "exploration": {
+        "totalBattles": 0,
+        "victories": 0,
+        "pending": null,
+        "lastResult": null
+      }
+    },
+    "log": [
+      {
+        "seq": 0,
+        "kind": "session",
+        "text": "以种子 314159 开启新局。"
+      }
+    ]
+  }
+}

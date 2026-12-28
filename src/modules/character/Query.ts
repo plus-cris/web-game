@@ -1,11 +1,12 @@
 import { defineQuery } from "../../core/index.ts"
+import { REALM_LIFESPAN_BONUSES } from "../../data/module/character/index.ts"
 import type { CharacterInnateProfile } from "./Profile.ts"
-import type { CharacterState } from "./StateSchema.ts"
+import type { CharacterState, LifeState } from "./StateSchema.ts"
 
 /**
  * Character Module 只读查询。
  *
- * - snapshot：公开快照（null = 尚未开局）——genesis 以此做
+ * - snapshot：公开快照（null = 尚未开局）——Rebirth 以此做
  *   开局前置检查，保证失败路径零 RNG 消耗；
  * - age：当前年龄（派生场景一律读查询，不得缓存副本）；
  * - innate：先天命格（八字 / 属性 / 亲和 / 主灵根，终身不变）——
@@ -51,3 +52,25 @@ export const characterAttributesQuery = defineQuery<
   CharacterCultivationContext,
   import("./StatsSchema.ts").EffectiveCharacterAttributes
 >("character.attributes")
+
+export const characterLifeQuery = defineQuery<"character.life", void, LifeState>("character.life")
+export interface CharacterEndgameBlocker {
+  readonly code: "GAME_ALREADY_ENDED"
+  readonly reason: string
+}
+export const characterEndgameBlockerQuery = defineQuery<
+  "character.endgame_blocker", void, CharacterEndgameBlocker | null
+>("character.endgame_blocker")
+
+/** 终局文案与判定的唯一规则，供旧引擎兼容适配复用。 */
+export function queryCharacterEndgameBlocker(life: LifeState): CharacterEndgameBlocker | null {
+  return life.status !== "dead" ? null : {
+    code: "GAME_ALREADY_ENDED",
+    reason: `角色已于第 ${life.death?.atYear ?? "?"} 年死亡（${life.death?.cause ?? "unknown"}），本局已结束`,
+  }
+}
+
+/** 查询跨大境界突破时的寿元上限增量（年）。 */
+export function queryRealmLifespanBonus(stage: string): number {
+  return REALM_LIFESPAN_BONUSES[stage] ?? 0
+}

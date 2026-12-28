@@ -1,19 +1,15 @@
 import { defineCommand } from "../../core/index.ts"
 import type { CharacterInnateProfile } from "./Profile.ts"
+import type { DeathCause } from "./StateSchema.ts"
 
-/**
- * Character Module 对外命令。
- *
- * - initialize：开局一次性写入先天命格（genesis 编排经总线派发）。
- *   已初始化时再调用属编程错误，显式抛错（不走 rejected 事件——
- *   那是玩家命令校验通道，初始化不变量是装配期契约）；
- * - age 推进：本模块订阅 clock 公开事件 time.advanced 自主落地
- *   （任务规定的跨 Owner 拆分方式），不对外暴露写命令；
- * - 死亡相关命令归 life Module（player.life 切片的 Owner）。
- */
+/** Rebirth 提交已生成的命格与寿元，Character 一次性接收新角色。 */
 export interface CharacterInitializePayload {
   /** 投胎系统生成的先天命格（reincarnation.reincarnate 的结果） */
   readonly innate: CharacterInnateProfile
+  readonly naturalLifespan: number
+  readonly initialAge?: number
+  /** 可选角色姓名（真随机抽取或玩家手动编辑，不消耗游戏内 RNG）。 */
+  readonly name?: string
 }
 
 export const characterInitialize = defineCommand<
@@ -21,3 +17,23 @@ export const characterInitialize = defineCommand<
   CharacterInitializePayload,
   void
 >("character.initialize")
+
+/** 调用方提供死亡原因和游戏年份；角色身份、年龄由 Owner 捕获。 */
+export interface CharacterDiePayload {
+  readonly cause: DeathCause
+  readonly atYear: number
+}
+export const characterDie = defineCommand<"character.die", CharacterDiePayload, void>("character.die")
+
+/** 突破延寿：仅在角色存活且 years 为正安全整数时增加寿元上限，不改变天生寿元。 */
+export interface CharacterExtendLifespanPayload {
+  readonly years: number
+}
+export interface CharacterExtendLifespanResult {
+  readonly lifespanLimit: number
+}
+export const characterExtendLifespan = defineCommand<
+  "character.extend_lifespan",
+  CharacterExtendLifespanPayload,
+  CharacterExtendLifespanResult
+>("character.extend_lifespan")

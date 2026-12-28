@@ -4,9 +4,9 @@ import { generateAttributes } from "./attributes.ts"
 import { generateBazi } from "./baziGenerator.ts"
 import { getStemElement } from "./elements.ts"
 import { evaluateInnateTalent } from "./innateTalent.ts"
-import type { ReincarnationResult } from "./model.ts"
+import type { RebirthResult } from "./model.ts"
 
-export function reincarnate(rng: RandomSource): ReincarnationResult {
+export function reincarnate(rng: RandomSource): RebirthResult {
   const bazi = generateBazi(rng)
   const { sameElementCount, innateTalent } = evaluateInnateTalent(bazi)
 

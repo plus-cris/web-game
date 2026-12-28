@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { CoreBus } from "../../core/bus/CoreBus.ts"
-import { issueCommand } from "../../core/contracts/command.ts"
-import { runQuery } from "../../core/contracts/query.ts"
-import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
+import { CoreBus } from "../../core/index.ts"
+import { issueCommand } from "../../core/index.ts"
+import { runQuery } from "../../core/index.ts"
+import { SeededRandom } from "./SeededRandom.ts"
 import {
   BusRandomSource,
   RngModule,

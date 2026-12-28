@@ -1,7 +1,8 @@
 # 模拟器使用指南
 
 > 本文是 Simulator 的**用法**说明：入口、参数、退出码、seed 机制与推荐工作流。
-> 生产入口的调用约定见 `src/core/README.md`，当前进度见 `docs/DEVELOPMENT_STATUS.md`。
+> 架构规范见 `docs/ARCHITECTURE.md`；测试策略见 `docs/TESTING.md`；当前进度见 `docs/DEVELOPMENT_STATUS.md`。
+> 性能数字为 2026-09-04 实测（Apple Silicon），机器与负载不同会有浮动，仅供量级参考。
 
 ---
 
@@ -9,7 +10,7 @@
 
 Simulator 是**复用生产引擎**的观测与验证工具，不是第二套规则实现：
 
-- 整局和投胎 Scenario 都调用生产入口 `createGameRuntime`，投胎、人生事件和突破由各模块结算；
+- 完整人生经 `RuntimeGame` 调用生产 `GameRuntime`；角色生成场景复用 Rebirth / World 公开生成 API；
 - 检查器读生产表（`CULTIVATION_CONFIG` / `RESOURCE_CONFIG` / `TECHNIQUE_TABLE` / `LIFE_EVENT_POOLS`）派生合法全集，零硬编码复制；
 - 确定性契约：同 master seed + runIndex ⇒ 逐字节相同的单局结果。
 
@@ -24,7 +25,7 @@ npm run verify
 # 快速冒烟：结构检查，秒级（full-life 200 局 / character-genesis 2000 局）
 npm run simulate:check
 
-# 平衡复核：万局 / 十万局
+# 平衡复核：万局 / 十万局（full-life ~3s / character-genesis ~1.4s）
 npm run simulate:check -- --profile balance
 npm run simulate:check -- --target character-genesis --profile balance
 
@@ -201,3 +202,7 @@ npm run verify:simulation
 | 看分布长什么样 | `npm run simulate -- full-life --runs 10000` |
 
 固定验收 seed 参考：full-life 万局 `technique-v015`；character-genesis 十万局 `genesis-check-balance-v1`；金标 `v011-baseline` + lifeSeed `314159`。
+
+## 时间单位（2026-09-24）
+
+生产时钟为 4 Tick / 月、48 Tick / 年。`runLifeSimulation.years` 与完整人生 `maxYears` 仍以年为单位，通过 Core 公开的 `TICKS_PER_YEAR` 换算后交给同一个 Runtime；完整人生策略仍每年尝试一次突破。Runtime 在每年内执行 12 次月度事件，冷却按月，单次收益不变；完整人生的总事件数、随机消耗和修为已改变，旧年度平衡数字仅供历史对照。恢复输入时间为累计 ticks，事件历史为 lastTriggeredMonth。

@@ -1,6 +1,6 @@
-import { SIXTY_JIAZI } from "../../../data/reincarnation.ts"
+import { SIXTY_JIAZI } from "../../../data/module/rebirth/index.ts"
 import { deriveHourPillar, deriveMonthPillar } from "../../../modules/rebirth/index.ts"
-import type { Bazi } from "../../../engine/CharacterProfile.ts"
+import type { Bazi } from "../../../modules/character/index.ts"
 
 /**
  * 八字结构合法性校验（切片 4）：Simulator 侧的只读观测，

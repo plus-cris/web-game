@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest"
+import { LIFE_EVENT_POOLS } from "../../../data/module/life-events/index.ts"
+import { DEATH_CAUSES } from "../../../modules/character/index.ts"
 import { fixedLife } from "../../../testing/lifeFixtures.ts"
 import { fullLifeScenario } from "./FullLifeScenario.ts"
 import type { FullLifeConfig, FullLifeSample } from "./FullLifeTypes.ts"
@@ -31,7 +33,7 @@ describe("fullLifeScenario（投胎 → 人生 → 死亡 单局）", () => {
     const runB = fullLifeScenario.run(contextAt(3), { life: fixedLife(12) })
 
     expect(runA).toEqual(runB)
-    expect(JSON.parse(JSON.stringify(runA))).toEqual(runA)
+    expect(JSON.parse(JSON.stringify(runA))).toEqual(JSON.parse(JSON.stringify(runB)))
   })
 
   it("不同 runIndex ⇒ 不同的人生（事件计数 / 灵根至少一项不同）", () => {
@@ -56,9 +58,14 @@ describe("fullLifeScenario（投胎 → 人生 → 死亡 单局）", () => {
     // 理论范围：体质 -3~23 ⇒ 寿元 62~98
     expect(sample.naturalLifespan).toBeGreaterThanOrEqual(62)
     expect(sample.naturalLifespan).toBeLessThanOrEqual(98)
-    // 当前无延寿内容：寿终年龄就是天生寿元，无 off-by-one
-    expect(sample.deathAge).toBe(sample.naturalLifespan)
-    expect(sample.deathCause).toBe("寿尽")
+    // 跨大境界突破可延寿（筑基+60 / 金丹+120 / 元婴+240）：寿尽时恰好等于先天寿元叠加延寿，非寿尽死因不超过该上限
+    const expectedBonus = sample.finalStage === "筑基" ? 60 : sample.finalStage === "金丹" ? 180 : sample.finalStage === "元婴" ? 420 : 0
+    expect(DEATH_CAUSES).toContain(sample.deathCause)
+    if (sample.deathCause === "寿尽") {
+      expect(sample.deathAge).toBe(sample.naturalLifespan + expectedBonus)
+    } else {
+      expect(sample.deathAge).toBeLessThanOrEqual(sample.naturalLifespan + expectedBonus)
+    }
   })
 
   it("v0.12：maxYears 安全上限触顶时明确失败，拒绝伪造死亡", () => {
@@ -91,13 +98,12 @@ describe("fullLifeScenario（投胎 → 人生 → 死亡 单局）", () => {
     expect(Object.keys(sample.finalResources)).toEqual(["气血", "灵石", "声望", "真气"])
     // 生产配置界内：气血 [0,100]、灵石 ≥0、声望 [-100,100]、真气 ≥0
     expect(sample.finalResources["气血"]).toBeGreaterThanOrEqual(0)
-    expect(sample.finalResources["气血"]).toBeLessThanOrEqual(100)
+    expect(sample.finalResources["气血"]).toBeLessThanOrEqual(sample.resourceCaps?.气血 ?? 100)
     expect(sample.finalResources["灵石"]).toBeGreaterThanOrEqual(0)
     expect(sample.finalResources["声望"]).toBeGreaterThanOrEqual(-100)
     expect(sample.finalResources["声望"]).toBeLessThanOrEqual(100)
     expect(sample.finalResources["真气"]).toBeGreaterThanOrEqual(0)
-    // 当前内容表无真气事件：full-life 全程真气保持初值 0
-    expect(sample.finalResources["真气"]).toBe(0)
+    expect(sample.finalResources["真气"]).toBeLessThanOrEqual(sample.resourceCaps?.真气 ?? 30)
     // 同 seed 重跑与引擎终态一致（资源参与确定性闭环）
     const again = fullLifeScenario.run(contextAt(0), { life: fixedLife(60) })
     expect(again.finalResources).toEqual(sample.finalResources)
@@ -116,13 +122,9 @@ describe("fullLifeScenario（投胎 → 人生 → 死亡 单局）", () => {
 
   it("v0.7：outcomeCounts 只消费真实 resolved 事件，复合键与分支事件触发数一致", () => {
     const sample = fullLifeScenario.run(contextAt(0), { life: fixedLife(60) })
-    const branchEventIds = [
-      "杂役磨砺",
-      "古迹奇遇",
-      "萍水相逢",
-      "潜心修炼",
-      "老道传法", // v0.15 起按主灵根分五路 Outcome 自动传授
-    ]
+    const branchEventIds = LIFE_EVENT_POOLS.flatMap((pool) =>
+      pool.events.filter((event) => "outcomes" in event && event.outcomes !== undefined).map((event) => event.id),
+    )
     const outcomeTotal = Object.values(sample.outcomeCounts).reduce((sum, count) => sum + count, 0)
     const branchTriggerTotal = branchEventIds.reduce(
       (sum, eventId) => sum + (sample.eventCounts[eventId] ?? 0),

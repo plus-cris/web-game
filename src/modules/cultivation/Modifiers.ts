@@ -1,5 +1,5 @@
 import type { Element } from "../character/index.ts"
-import type { TechniqueGrade, TechniqueId } from "../../engine/techniques/index.ts"
+import type { TechniqueGrade, TechniqueId } from "../techniques/index.ts"
 
 /**
  * 修为获取修正快照（v0.14；v0.15 起功法字段化）：一次 Effect →
@@ -26,7 +26,7 @@ export interface CultivationGainModifier {
 /**
  * 全局修正快照（v0.14）：只读、纯数据、非持久化。
  *
- * 只在 Effect 结算边界（resolveEffect）消费，禁止写入 GameState /
+ * 只在 Cultivation 命令结算边界消费，禁止写入 GameState /
  * 存档——修正来源（功法、丹药等）变化后按最新状态重新派生即可，
  * 存档只保存源状态（AGENTS.md §3d：序列化只存状态）。
  */

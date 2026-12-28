@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { ATTRIBUTE_KEYS, ELEMENTS } from "../../../data/reincarnation.ts"
+import { ATTRIBUTE_KEYS, ELEMENTS } from "../../../data/module/rebirth/index.ts"
 import { deepFreeze } from "../../../testing/deepFreeze.ts"
 import { runSimulation } from "../../core/SimulationRunner.ts"
 import { characterGenesisAggregator } from "./CharacterGenesisAggregator.ts"

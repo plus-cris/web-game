@@ -41,7 +41,7 @@ export type CharacterAttributeKey = keyof CharacterAttributes
 
 /**
  * 一局角色的完整先天资料：投胎系统一次生成、终身不变。
- * 字段与 reincarnation 的生成结果一一对应（ReincarnationResult 的
+ * 字段与 reincarnation 的生成结果一一对应（RebirthResult 的
  * 领域别名），进入 GameState 后即为长期状态的一部分。
  */
 export interface CharacterInnateProfile {

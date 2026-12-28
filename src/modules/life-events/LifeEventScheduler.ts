@@ -1,9 +1,16 @@
+import { elapsedSeasons } from "../../core/index.ts"
 import type { LifeEventContext } from "./Query.ts"
 import type { RandomSource } from "../rng/index.ts"
 import { evaluateConditions } from "./evaluateCondition.ts"
 import { weightedPick } from "../rng/index.ts"
+import {
+  computeLifespanUrgencyWeight,
+  isLifespanGuaranteed,
+  remainingLifespanSeasons,
+} from "./breakthroughAppraisal.ts"
 import type { LifeEventDefinition } from "./LifeEventDefinition.ts"
 import type { LifeEventPoolDefinition } from "./LifeEventPoolDefinition.ts"
+import { computeGaussianRealmWeight, resolveRealmIndex } from "./realmDistribution.ts"
 
 /**
  * gameplay 意义上的 eligibility：事件生命周期（maxOccurrences / cooldown）
@@ -29,7 +36,7 @@ export function isLifeEventEligible(
     return false
   }
   if (event.cooldown !== undefined && event.cooldown > 0 && occurrence !== undefined) {
-    if (state.time.year - occurrence.lastTriggeredAt < event.cooldown) {
+    if (elapsedSeasons(state.time.ticks) - occurrence.lastTriggeredSeason < event.cooldown) {
       return false
     }
   }
@@ -58,11 +65,44 @@ export function selectOne(
   rng: RandomSource,
 ): LifeEventDefinition | null {
   const allowsReplacement = pool.selection.replacement ?? false
+  const gaussian = pool.selection.realmGaussian
+  const playerRealmIndex = gaussian
+    ? resolveRealmIndex(state.player.cultivation.stage, state.player.cultivation.phase)
+    : 0
+  const remainingSeasons = remainingLifespanSeasons(
+    state.player.age,
+    state.player.life.lifespanLimit,
+    state.time.ticks,
+  )
+  const weightOf = (definition: LifeEventDefinition): number => {
+    let weight = gaussian !== undefined && definition.realmIndex !== undefined
+      ? computeGaussianRealmWeight(definition.weight, definition.realmIndex, playerRealmIndex, gaussian)
+      : definition.weight
+    if (definition.lifespanUrgency !== undefined) {
+      weight = computeLifespanUrgencyWeight(weight, remainingSeasons, definition.lifespanUrgency)
+    }
+    return weight
+  }
   const candidates = pool.events.filter(
     (definition) =>
       definition.weight > 0 &&
       (allowsReplacement || !excludedEventIds.has(definition.id)) &&
-      isLifeEventEligible(state, definition, rng),
+      isLifeEventEligible(state, definition, rng) &&
+      weightOf(definition) > 0,
   )
-  return weightedPick(candidates, (definition) => definition.weight, rng)
+  const guaranteed = candidates.filter((definition) =>
+    isLifespanGuaranteed(remainingSeasons, definition.lifespanUrgency),
+  )
+  if (guaranteed.length === 1) {
+    return guaranteed[0]!
+  }
+  if (guaranteed.length > 1) {
+    return weightedPick(guaranteed, weightOf, rng)
+  }
+  if (candidates.length === 0) {
+    return null
+  }
+  const maxPriority = Math.max(...candidates.map((definition) => definition.priority ?? 0))
+  const topCandidates = candidates.filter((definition) => (definition.priority ?? 0) === maxPriority)
+  return weightedPick(topCandidates, weightOf, rng)
 }

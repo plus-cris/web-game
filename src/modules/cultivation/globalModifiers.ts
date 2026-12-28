@@ -1,12 +1,12 @@
 import { CULTIVATION_EFFICIENCY_CONFIG } from "../../data/module/cultivation/index.ts"
-import { TECHNIQUE_TABLE } from "../../data/techniques.ts"
-import { WORLD_CONFIG } from "../../data/world.ts"
+import { queryTechniqueTable } from "../techniques/index.ts"
+import { queryWorldTables } from "../world/index.ts"
 import type { ModifierState } from "./Query.ts"
 import type {
   CultivationGainModifier,
   GlobalModifiers,
 } from "./Modifiers.ts"
-import type { TechniqueTableConfig } from "../../engine/techniques/index.ts"
+import type { TechniqueTableConfig } from "../techniques/index.ts"
 import type { WorldTablesConfig } from "../world/index.ts"
 import type { CultivationEfficiencyConfig } from "./cultivation-efficiency.types.ts"
 import { calculatePracticeEfficiency } from "./practiceEfficiency.ts"
@@ -78,7 +78,7 @@ export function deriveGlobalModifiers(
     return { cultivationGain: NEUTRAL_CULTIVATION_GAIN }
   }
 
-  const table = options.techniques ?? TECHNIQUE_TABLE
+  const table = options.techniques ?? queryTechniqueTable()
   const technique = table.techniques.find((candidate) => candidate.id === activeTechniqueId)
   if (technique === undefined) {
     throw new RangeError(`未知功法 ID：${activeTechniqueId}（不在注入的功法表中）`)
@@ -91,10 +91,10 @@ export function deriveGlobalModifiers(
       world: state.world,
       baseSpeedCapBps: technique.baseSpeedCapBps,
       otherSpeedBonusBps:
-        technique.cultivationSpeedBonusBps + (options.otherSpeedBonusBps ?? 0),
+        technique.cultivationSpeedBonusBps + (options.otherSpeedBonusBps ?? 0) + (state.activeSpeedBonusBps ?? 0),
     },
     options.efficiency ?? CULTIVATION_EFFICIENCY_CONFIG,
-    options.worldTables ?? WORLD_CONFIG,
+    options.worldTables ?? queryWorldTables(),
   )
 
   return {

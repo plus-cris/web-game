@@ -1,13 +1,12 @@
-/**
- * Character Module 拥有并发布的公开事件：无。
- *
- * - age 变化是本模块内部状态迁移（由订阅 time.advanced 驱动），
- *   旧架构也未为 age 单独发事件——若新增公开事件会改变事件流
- *   哈希，违反「纯架构重构、事件顺序逐字节不变」约束；
- * - character.died 虽以 character 命名，但其落地目标是 player.life
- *   切片，归 life Module 拥有（事件类型字符串保持 "character.died"
- *   不变，保证事件流兼容）。
- *
- * 以 never 明确表达「不发布事件」。
- */
-export type CharacterEvent = never
+import { defineEvent } from "../../core/index.ts"
+import type { DeathCause } from "./StateSchema.ts"
+
+/** 死亡落地后发布；字段及键序保持旧公开事件契约。 */
+export interface CharacterDiedPayload {
+  readonly characterId: string
+  readonly cause: DeathCause
+  readonly age: number
+  readonly atYear: number
+}
+export const characterDied = defineEvent<"character.died", CharacterDiedPayload>("character.died")
+export type CharacterEvent = { readonly type: "character.died" } & CharacterDiedPayload

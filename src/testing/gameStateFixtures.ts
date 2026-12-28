@@ -1,16 +1,14 @@
-import type { CharacterInnateProfile } from "../engine/CharacterProfile.ts"
-import {
-  createInitialState,
-  type CultivationState,
-  type EventHistoryState,
-  type GameFlags,
-  type GameState,
-  type LifeState,
-} from "../engine/GameState.ts"
-import type { ResourceId } from "../engine/resources/resource.types.ts"
-import type { RngState } from "../engine/rng/RngState.ts"
-import type { TechniqueState } from "../engine/techniques/technique.types.ts"
-import type { WorldState } from "../engine/world/world.types.ts"
+import { calendarFromTicks, TICKS_PER_YEAR } from "../core/index.ts"
+import type { CharacterInnateProfile } from "../modules/character/index.ts"
+import { type GameFlags, type GameState } from "../app/GameState.ts"
+import { createInitialState } from "./createInitialState.ts"
+import type { CultivationState } from "../modules/cultivation/index.ts"
+import type { EventHistoryState } from "../modules/life-events/index.ts"
+import type { LifeState } from "../modules/character/index.ts"
+import type { ResourceId } from "../modules/resources/index.ts"
+import type { RngState } from "../modules/rng/index.ts"
+import type { TechniqueState } from "../modules/techniques/index.ts"
+import type { WorldState } from "../modules/world/index.ts"
 import { createTestInnateProfile } from "./characterFixtures.ts"
 import { createTestWorld } from "./worldFixtures.ts"
 
@@ -27,6 +25,7 @@ export interface TestPlayerStateOverrides {
 export interface TestGameStateOverrides {
   readonly seed?: number
   readonly year?: number
+  readonly ticks?: number
   readonly player?: TestPlayerStateOverrides
   readonly world?: WorldState
   readonly rng?: RngState
@@ -48,13 +47,14 @@ export function createTestGameState(overrides: TestGameStateOverrides = {}): Gam
     naturalLifespan,
     world: overrides.world ?? createTestWorld(),
   })
-  const year = overrides.year ?? 0
+  const ticks = overrides.ticks ?? (overrides.year ?? 0) * TICKS_PER_YEAR
+  const year = calendarFromTicks(ticks).year
   const techniqueOverrides = playerOverrides.techniques
   const eventHistory = overrides.eventHistory ?? base.eventHistory
 
   return {
     ...base,
-    time: { year },
+    time: calendarFromTicks(ticks),
     player: {
       ...base.player,
       id: playerOverrides.id ?? base.player.id,

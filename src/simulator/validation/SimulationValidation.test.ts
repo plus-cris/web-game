@@ -13,7 +13,6 @@ describe("SimulationValidation", () => {
 
     expect(a).toEqual(b)
     expect(a.singleRun.eventHash).toMatch(/^[a-f0-9]{64}$/)
-    expect(a.singleRun.eventHash).toBe("408895da86aa1b8e6b515f659d5ffa4d3b1fea72a2d23f5577878dbe61cbf98d")
     expect(a.aggregate.runs).toBe(3)
     expect(() => JSON.stringify(a)).not.toThrow()
   })

@@ -1,31 +1,22 @@
+import { emitEvent } from "../../core/index.ts"
+import { characterDied } from "./Events.ts"
+import { characterLifeQuery, characterEndgameBlockerQuery, queryCharacterEndgameBlocker } from "./Query.ts"
 import type { GameModule, ModuleBus } from "../../core/index.ts"
-import { timeAdvanced } from "../../core/clock/index.ts"
+import { timeAdvanced } from "../../core/index.ts"
 import type { CharacterStatsConfig } from "./StatsSchema.ts"
 import { CHARACTER_STATS_CONFIG } from "../../data/module/character/index.ts"
 import { queryCharacterAttributes } from "./aggregateCharacterAttributes.ts"
 import { validateCharacterStatsConfig } from "./validateCharacterStatsConfig.ts"
-import { characterInitialize } from "./Command.ts"
+import { characterInitialize, characterDie, characterExtendLifespan } from "./Command.ts"
 import { characterAttributesQuery, characterAgeQuery, characterInnateQuery, characterSnapshotQuery } from "./Query.ts"
 import type { CharacterState } from "./StateSchema.ts"
-import { createCharacterState } from "./StateSchema.ts"
+import { createCharacterState, applyCharacterDeath, validateCharacterState, DEATH_CAUSES } from "./StateSchema.ts"
 
 /**
- * Character Module：先天命格与年龄的唯一 Owner。
- *
- * 职责边界：
- * - 唯一拥有 CharacterState（id / innate / age）；
- * - initialize：开局一次性写入先天命格（genesis 经总线派发；
- *   重复初始化是装配期编程错误，显式抛错）；
- * - age 只在订阅 time.advanced（clock 公开事件）时由本模块累加，
- *   增量 = to - from（与旧 applyEvent("time.advanced") 语义一致）——
- *   时间推进不再由同一 reducer 同时改 Clock 与 Character；
- * - id / innate 开局一次写入、终身只读；
- * - 不发布公开事件、不消费 RNG、不修改其他模块 State。
- *
- * 订阅顺序约定：Composition Root 必须先注册 Character、再注册
- * 依赖「当年年龄」的模块（life-events 等）——time.advanced 的
- * 订阅者按注册顺序同步执行，Character 先落地 age，后续订阅者
- * 读到的即当年最新年龄（与旧引擎原子更新语义等价）。
+ * Character 唯一拥有角色资料、年龄和生命状态。
+ * Rebirth 经初始化命令提交角色；LifeEvents 判定死亡并调用 character.die。
+ * Character 必须先于 LifeEvents 注册，确保事件条件读取当年最新年龄。
+ * 不消费 RNG，不修改其他模块状态；死亡事实先落地再发布。
  */
 export interface CharacterModuleOptions {
   readonly stats?: CharacterStatsConfig
@@ -45,6 +36,7 @@ export class CharacterModule implements GameModule {
 
   /** 存档恢复：用既有状态原样回填（跳过 initialize，直接落地） */
   restore(state: CharacterState): void {
+    validateCharacterState(state)
     this.state = isolateState(state)
   }
 
@@ -54,11 +46,31 @@ export class CharacterModule implements GameModule {
   }
 
   register(bus: ModuleBus): void {
-    bus.registerCommand(characterInitialize, ({ innate }) => {
+    bus.registerCommand(characterInitialize, ({ innate, naturalLifespan, initialAge, name }) => {
       if (this.state !== null) {
         throw new RangeError("character.initialize 不允许重复初始化")
       }
-      this.state = isolateState(createCharacterState(innate))
+      this.state = isolateState(createCharacterState(innate, naturalLifespan, initialAge ?? 0, name))
+    })
+    bus.registerCommand(characterDie, ({ cause, atYear }) => {
+      const current = this.requireState()
+      if (current.life.status === "dead") throw new RangeError("character.die 不允许重复死亡（终局已落地）")
+      if (!(DEATH_CAUSES as readonly string[]).includes(cause) || !Number.isSafeInteger(atYear) || atYear < 0) throw new RangeError("死亡原因或年份非法")
+      const payload = { characterId: current.id, cause, age: current.age, atYear }
+      const life = applyCharacterDeath(current.life, payload)
+      if (life.death !== null) Object.freeze(life.death)
+      this.state = Object.freeze({ ...current, life: Object.freeze(life) })
+      bus.publishEvent(emitEvent(characterDied, payload))
+    })
+    bus.registerCommand(characterExtendLifespan, ({ years }) => {
+      const current = this.requireState()
+      if (current.life.status === "dead") return { lifespanLimit: current.life.lifespanLimit }
+      if (!Number.isSafeInteger(years) || years <= 0) throw new RangeError("延寿年数必须为正安全整数")
+      const lifespanLimit = current.life.lifespanLimit + years
+      if (!Number.isSafeInteger(lifespanLimit)) throw new RangeError("寿元上限超出安全整数范围")
+      const life = Object.freeze({ ...current.life, lifespanLimit })
+      this.state = Object.freeze({ ...current, life })
+      return { lifespanLimit }
     })
     bus.subscribe(timeAdvanced, ({ from, to }) => {
       if (this.state === null) return
@@ -71,6 +83,8 @@ export class CharacterModule implements GameModule {
     bus.registerQuery(characterSnapshotQuery, () => this.state)
     bus.registerQuery(characterAgeQuery, () => ({ age: this.requireState().age }))
     bus.registerQuery(characterInnateQuery, () => this.requireState().innate)
+    bus.registerQuery(characterLifeQuery, () => this.requireState().life)
+    bus.registerQuery(characterEndgameBlockerQuery, () => queryCharacterEndgameBlocker(this.requireState().life))
   }
 
   private requireState(): CharacterState {

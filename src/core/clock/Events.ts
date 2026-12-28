@@ -16,6 +16,7 @@ export interface TickInterruptedPayload {
   readonly tickIndex: number
   /** 已实际执行的 Tick 数（含被中断的这一 Tick） */
   readonly executedTicks: number
+  readonly remainingTicks: number
 }
 
 export const tickStarted = defineEvent<"core.tick_started", TickStartedPayload>(
@@ -29,11 +30,11 @@ export const tickInterrupted = defineEvent<"core.tick_interrupted", TickInterrup
 )
 
 /**
- * 公开游戏事件：时间已推进一个 Tick（1 年）。
+ * 公开游戏事件：时间已跨入下一年（16 Tick = 4 个季）。
  *
  * 与旧架构的 time.advanced DomainEvent 逐字段一致（from / to），
- * 是 Character（age）与 LifeEvents（tick 结算）等 Module 的驱动信号。
- * 发布前 Clock 已落地自身 year——事件是「已发生的事实」。
+ * 是 Character（age）等 Module 的驱动信号。
+ * 发布前 Clock 已落地自身 ticks——事件是「已发生的事实」。
  */
 export interface TimeAdvancedPayload {
   readonly from: number
@@ -43,3 +44,10 @@ export interface TimeAdvancedPayload {
 export const timeAdvanced = defineEvent<"time.advanced", TimeAdvancedPayload>(
   "time.advanced",
 )
+
+/** 已跨季；from/to 为开局以来已度过的完整季数，不是年内季节。 */
+export interface SeasonAdvancedPayload {
+  readonly from: number
+  readonly to: number
+}
+export const seasonAdvanced = defineEvent<"time.season_advanced", SeasonAdvancedPayload>("time.season_advanced")

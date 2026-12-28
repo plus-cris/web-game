@@ -1,9 +1,9 @@
-import { ATTRIBUTE_KEYS, ELEMENTS } from "../data/reincarnation.ts"
-import type { Affinity, CharacterAttributes } from "../engine/CharacterProfile.ts"
+import { ATTRIBUTE_KEYS, ELEMENTS } from "../data/module/rebirth/index.ts"
+import type { Affinity, CharacterAttributes } from "../modules/character/index.ts"
 import {
   QI_CONCENTRATION_IDS,
   WORLD_BACKGROUND_IDS,
-} from "../engine/world/world.types.ts"
+} from "../modules/world/index.ts"
 import { runSimulation } from "./core/SimulationRunner.ts"
 import type { SimulationReport } from "./core/SimulationTypes.ts"
 import { characterGenesisAggregator } from "./scenarios/character-genesis/CharacterGenesisAggregator.ts"
@@ -21,7 +21,7 @@ import {
   FULL_LIFE_RESOURCE_IDS,
   NO_TECHNIQUE_KEY,
 } from "./scenarios/full-life/FullLifeTypes.ts"
-import type { FullLifeSimulationResult } from "./scenarios/full-life/FullLifeTypes.ts"
+import type { BreakthroughPolicy, FullLifeSimulationResult } from "./scenarios/full-life/FullLifeTypes.ts"
 
 /** 各场景 CLI 默认值：full-life 单局跑满一生，默认批量小于 genesis */
 const SCENARIO_DEFAULTS = {
@@ -60,6 +60,7 @@ const AFFINITY_KEYS = ["wood", "fire", "earth", "metal", "water"] as const satis
   (keyof Affinity)[]
 
 export interface SimulationCliOptions {
+  breakthroughPolicy?: BreakthroughPolicy
   scenario: SimulationScenarioId
   runs: number
   seed: string
@@ -72,6 +73,7 @@ export interface CharacterGenesisRunOptions {
 }
 
 export interface FullLifeRunOptions {
+  breakthroughPolicy?: BreakthroughPolicy
   runs: number
   seed: string
 }
@@ -85,6 +87,7 @@ export function parseSimulationCliArgs(args: readonly string[]): SimulationCliOp
   let index = 0
   let scenario: string = "character-genesis"
   let json = false
+  let breakthroughPolicy: BreakthroughPolicy | undefined
 
   const first = args[0]
   if (first !== undefined && !first.startsWith("--")) {
@@ -124,6 +127,15 @@ export function parseSimulationCliArgs(args: readonly string[]): SimulationCliOp
         index += 2
         break
       }
+      case "--breakthrough": {
+        const value = args[index + 1]
+        if (scenario !== "full-life" || (value !== "annual" && value !== "retry")) {
+          throw new Error("完整人生的 --breakthrough 策略须为 annual 或 retry")
+        }
+        breakthroughPolicy = value
+        index += 2
+        break
+      }
       case "--json":
         json = true
         index++
@@ -134,7 +146,7 @@ export function parseSimulationCliArgs(args: readonly string[]): SimulationCliOp
   }
 
   // 收窄依据：此处 scenario 必然通过了上方白名单检查（否则已 throw）
-  return { scenario: scenario as SimulationScenarioId, runs, seed, json }
+  return { scenario: scenario as SimulationScenarioId, runs, seed, json, ...(breakthroughPolicy && { breakthroughPolicy }) }
 }
 
 export function runCharacterGenesisSimulation(
@@ -154,7 +166,7 @@ export function runFullLifeSimulation(
 ): SimulationReport<FullLifeSimulationResult> {
   return runSimulation({
     scenario: fullLifeScenario,
-    config: {},
+    config: { breakthroughPolicy: options.breakthroughPolicy },
     runs: options.runs,
     seed: options.seed,
     aggregator: fullLifeAggregator,

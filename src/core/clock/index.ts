@@ -10,15 +10,20 @@ export { advanceTicksCommand } from "./Command.ts"
 export type { AdvanceTicksPayload, AdvanceTicksResult } from "./Command.ts"
 export {
   timeAdvanced,
+  seasonAdvanced,
   tickStarted,
   tickCompleted,
   tickInterrupted,
 } from "./Events.ts"
 export type {
   TimeAdvancedPayload,
+  SeasonAdvancedPayload,
   TickStartedPayload,
   TickCompletedPayload,
   TickInterruptedPayload,
 } from "./Events.ts"
-export { currentYearQuery } from "./Query.ts"
+export { currentYearQuery, currentTimeQuery } from "./Query.ts"
 export type { CurrentYearResult } from "./Query.ts"
+
+export { TICKS_PER_SEASON, SEASONS_PER_YEAR, TICKS_PER_YEAR, SEASON_NAMES, formatSeason, calendarFromTicks, elapsedSeasons } from "./Calendar.ts"
+export type { CalendarTime, SeasonName } from "./Calendar.ts"

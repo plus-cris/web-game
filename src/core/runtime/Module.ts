@@ -14,8 +14,6 @@ import { copyInputData, copyReadonlyData } from "./ReadonlyData.ts"
 /** 组合层通过各 Owner Query 组合数据，Core 不认识业务状态或游戏规则。 */
 export interface RuntimeKernel<TSnapshot, TGameEvent> {
   getSnapshot(): TSnapshot
-  /** 装配层只有在返回值及其全部子对象已冻结时才可开启。 */
-  readonly snapshotsAreImmutable?: true
   isPublicGameEvent(type: string): boolean
   restoreEvent(event: QueuedEvent): TGameEvent
 }
@@ -54,19 +52,18 @@ export class Runtime<TSnapshot, TGameEvent> implements RuntimeAPI<TSnapshot, TGa
     this.status = "dispatching"
     try {
       const trace = this.bus.withEventTrace(() => this.bus.dispatchCommand(isolatedCommand))
-      const rawEvents = copyReadonlyData(trace.events)
-      // 每个信封只转换一次，订阅者与返回结果共享同一份只读公开事件。
-      const deliveries = rawEvents.map((raw) => ({
-        raw,
-        events: this.kernel.isPublicGameEvent(raw.type)
-          ? [copyReadonlyData(this.kernel.restoreEvent(raw))]
-          : [],
-      }))
+      // 整批复制公开事实；无 raw 订阅时不复制内部协议信封。
+      // 总线仍逐 Tick 执行全部订阅者，模拟器与界面共用相同结果。
+      const rawEvents = this.rawListeners.size > 0 ? copyReadonlyData(trace.events) : []
+      const gameEvents = copyReadonlyData(trace.events
+        .filter(raw => this.kernel.isPublicGameEvent(raw.type))
+        .map(raw => this.kernel.restoreEvent(raw)))
       const outcome = Object.freeze({
         result: copyReadonlyData(trace.result),
-        events: Object.freeze(deliveries.flatMap(({ events }) => events)),
+        events: gameEvents,
         snapshot: this.getSnapshot(),
       })
+      if (this.rawListeners.size === 0 && this.eventListeners.size === 0 && this.snapshotListeners.size === 0) return outcome
       this.status = "notifying"
       const errors: unknown[] = []
       // 本轮通知使用注册快照，通知期间增删订阅从下次 dispatch 生效。
@@ -80,9 +77,17 @@ export class Runtime<TSnapshot, TGameEvent> implements RuntimeAPI<TSnapshot, TGa
           errors.push(error)
         }
       }
-      for (const { raw, events } of deliveries) {
-        for (const { listener } of rawListeners) notify(() => listener(raw.type, raw.payload))
-        for (const event of events) {
+      if (rawListeners.length > 0) {
+        let gameEventIndex = 0
+        for (const raw of rawEvents) {
+          for (const { listener } of rawListeners) notify(() => listener(raw.type, raw.payload))
+          if (this.kernel.isPublicGameEvent(raw.type)) {
+            const event = gameEvents[gameEventIndex++]!
+            for (const { listener } of eventListeners) notify(() => listener(event))
+          }
+        }
+      } else {
+        for (const event of gameEvents) {
           for (const { listener } of eventListeners) notify(() => listener(event))
         }
       }
@@ -107,8 +112,7 @@ export class Runtime<TSnapshot, TGameEvent> implements RuntimeAPI<TSnapshot, TGa
 
   getSnapshot(): TSnapshot {
     this.assertActive()
-    const snapshot = this.kernel.getSnapshot()
-    return this.kernel.snapshotsAreImmutable ? snapshot : copyReadonlyData(snapshot)
+    return copyReadonlyData(this.kernel.getSnapshot())
   }
 
   getStatus(): RuntimeStatus {

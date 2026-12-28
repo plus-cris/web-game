@@ -1,7 +1,8 @@
-import { createGameRuntime } from "../../../app/createGameRuntime.ts"
-import { TECHNIQUE_TABLE } from "../../../data/techniques.ts"
+import { SeededRandom } from "../../../modules/rng/index.ts"
+import { generateGameSetup } from "../../../app/generateGameSetup.ts"
+import { calculatePracticeEfficiency } from "../../../modules/cultivation/index.ts"
+import { TECHNIQUE_TABLE } from "../../../data/module/techniques/index.ts"
 import type { InnateTalent } from "../../../modules/character/index.ts"
-import { deriveGlobalModifiers } from "../../../modules/cultivation/index.ts"
 import type { SimulationScenario } from "../../core/SimulationTypes.ts"
 import type {
   CharacterGenesisConfig,
@@ -24,33 +25,51 @@ function projectTalent(rarity: InnateTalent["rarity"]): {
   }
 }
 
-/** 以生产入口投胎，估算习得主灵根对应的基础功法后可达到的修炼倍率。 */
+/**
+ * v0.12 / v0.13：经 generateGameSetup 生产链生成样本——
+ * 投胎 + 初始寿元 + 世界抽取共用同一 RNG 流（寿元一次 rng.int、
+ * 世界两次 next），与 createNewGame 完全同源，统计口径即生产口径。
+ *
+ * v0.15 功法倍率：按主灵根从正式功法表查匹配的凡品基础功法
+ * （即云游老道将传授的那本），用功法五行 / 速度上限 / 速度加成
+ * 结算修为倍率——数值全部取自功法定义，不在本文件硬编码。
+ */
 export const characterGenesisScenario: SimulationScenario<
   CharacterGenesisConfig,
   CharacterGenesisSample
 > = {
   id: "character-genesis",
   run(context) {
-    const { player, life, world } = createGameRuntime({ seed: context.seed }).getSnapshot()
-    const { innate } = player.character
-    const { grade, talents } = projectTalent(innate.innateTalent.rarity)
-    const activeTechniqueId = TECHNIQUE_TABLE.mainRootTechniqueByElement[innate.mainRootElement]
-    const { cultivationGain } = deriveGlobalModifiers({
-      player: { innate, acquired: { techniques: { activeTechniqueId } } },
-      world,
+    const result = generateGameSetup(new SeededRandom(context.seed))
+    const { grade, talents } = projectTalent(result.innate.innateTalent.rarity)
+    const mainRootTechniqueId =
+      TECHNIQUE_TABLE.mainRootTechniqueByElement[result.innate.mainRootElement]
+    const technique = TECHNIQUE_TABLE.techniques.find(
+      (candidate) => candidate.id === mainRootTechniqueId,
+    )
+    if (technique === undefined) {
+      // 生产表经 validateTechniqueTable 校验且映射五行完备，此为防御性兜底
+      throw new RangeError(`主灵根 ${result.innate.mainRootElement} 无匹配功法：${mainRootTechniqueId}`)
+    }
+    const efficiency = calculatePracticeEfficiency({
+      affinity: result.innate.affinity,
+      techniqueElement: technique.element,
+      world: result.world,
+      baseSpeedCapBps: technique.baseSpeedCapBps,
+      otherSpeedBonusBps: technique.cultivationSpeedBonusBps,
     })
     return {
-      mainRootElement: innate.mainRootElement,
+      mainRootElement: result.innate.mainRootElement,
       grade,
-      attributes: innate.attributes,
+      attributes: result.innate.attributes,
       talents,
-      sameElementCount: innate.sameElementCount,
-      affinity: innate.affinity,
-      naturalLifespan: life.naturalLifespan,
-      world,
-      finalMultiplierBps: cultivationGain.multiplierBps,
+      sameElementCount: result.innate.sameElementCount,
+      affinity: result.innate.affinity,
+      naturalLifespan: result.initialLifespan.total,
+      world: result.world,
+      finalMultiplierBps: efficiency.finalMultiplierBps,
       // 切片 4：生产命格的八字直接投影（零额外 RNG 消耗）
-      bazi: innate.bazi,
+      bazi: result.innate.bazi,
     }
   },
 }

@@ -1,7 +1,7 @@
 import type {
   CharacterAttributes,
   CharacterInnateProfile,
-} from "../engine/CharacterProfile.ts"
+} from "../modules/character/index.ts"
 
 /**
  * 统一人物 fixture（v0.6）：GameState.player.innate 必填后，

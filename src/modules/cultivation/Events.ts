@@ -48,7 +48,7 @@ export interface CultivationBreakthroughFailedEvent {
 export interface CultivationRejectedEvent {
  readonly type: "command.rejected"
  readonly command: BreakthroughCommand
- readonly code: "CULTIVATION_EXP_INSUFFICIENT" | "CULTIVATION_APEX_REACHED" | "CULTIVATION_STATE_INVALID" | "CULTIVATION_CONFIG_INVALID" | "GAME_ALREADY_ENDED"
+ readonly code: "CULTIVATION_EXP_INSUFFICIENT" | "CULTIVATION_APEX_REACHED" | "CULTIVATION_PHASE_EVENT_ONLY" | "CULTIVATION_STATE_INVALID" | "CULTIVATION_CONFIG_INVALID" | "GAME_ALREADY_ENDED" | "BATTLE_PENDING"
  readonly reason: string
 }
 export type CultivationEvent = CultivationGainedEvent | CultivationBreakthroughAttemptedEvent | CultivationPhaseAdvancedEvent | CultivationStageAdvancedEvent | CultivationBreakthroughFailedEvent | CultivationRejectedEvent
@@ -57,4 +57,3 @@ export const cultivationBreakthroughAttempted = defineEvent<CultivationBreakthro
 export const cultivationPhaseAdvanced = defineEvent<CultivationPhaseAdvancedEvent["type"], Omit<CultivationPhaseAdvancedEvent, "type">>("cultivation.phase_advanced")
 export const cultivationStageAdvanced = defineEvent<CultivationStageAdvancedEvent["type"], Omit<CultivationStageAdvancedEvent, "type">>("cultivation.stage_advanced")
 export const cultivationBreakthroughFailed = defineEvent<CultivationBreakthroughFailedEvent["type"], Omit<CultivationBreakthroughFailedEvent, "type">>("cultivation.breakthrough_failed")
-export const cultivationRejected = defineEvent<CultivationRejectedEvent["type"], Omit<CultivationRejectedEvent, "type">>("command.rejected")

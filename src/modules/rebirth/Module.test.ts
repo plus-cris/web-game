@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
 import { CoreBus, issueCommand, runQuery } from "../../core/index.ts"
-import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
+import { SeededRandom } from "../rng/index.ts"
 import { RngModule, createRngState, rngStateQuery, type RandomSource } from "../rng/index.ts"
 import { CharacterModule, characterInitialize, characterSnapshotQuery } from "../character/index.ts"
-import { RebirthModule, rebirthReincarnate, reincarnationReincarnate, reincarnate } from "./index.ts"
+import { RebirthModule, rebirthReincarnate, reincarnate } from "./index.ts"
 
 function assemble(seed: number) {
   const bus = new CoreBus()
@@ -31,12 +31,12 @@ describe("Rebirth 公开契约", () => {
     expect(calls).toEqual(["next", "next", "next", "next", ...Array<string>(5).fill("int:5:15")])
   })
 
-  it("新旧命令交替消费同一随机流且不发布事件", () => {
+  it("重复命令消费同一随机流且不发布事件", () => {
     const bus = assemble(7)
     const rng = new SeededRandom(7)
     const events: unknown[] = []
     bus.subscribeAll((event) => events.push(event))
-    for (const definition of [rebirthReincarnate, reincarnationReincarnate, rebirthReincarnate]) {
+    for (const definition of [rebirthReincarnate, rebirthReincarnate, rebirthReincarnate]) {
       expect(bus.dispatchCommand(issueCommand(definition, undefined))).toEqual(reincarnate(rng))
       expect(bus.executeQuery(runQuery(rngStateQuery, undefined))).toEqual({ state: rng.getState() })
     }
@@ -48,7 +48,7 @@ describe("Rebirth 公开契约", () => {
     new CharacterModule().register(bus)
     const first = bus.dispatchCommand(issueCommand(rebirthReincarnate, undefined))
     expect(bus.executeQuery(runQuery(characterSnapshotQuery, undefined))).toBeNull()
-    bus.dispatchCommand(issueCommand(characterInitialize, { innate: first }))
+    bus.dispatchCommand(issueCommand(characterInitialize, { innate: first, naturalLifespan: 80 }))
     const state = bus.executeQuery(runQuery(characterSnapshotQuery, undefined))
     first.bazi.year.stem = "癸"
     first.attributes.constitution = -100

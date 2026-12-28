@@ -1,6 +1,6 @@
-import { AFFINITY_KEY_BY_ELEMENT } from "../../data/module/rebirth/index.ts"
+import { queryAffinityScore } from "../rebirth/index.ts"
 import { CULTIVATION_EFFICIENCY_CONFIG } from "../../data/module/cultivation/index.ts"
-import { WORLD_CONFIG } from "../../data/world.ts"
+import { queryWorldTables } from "../world/index.ts"
 import type { WorldTablesConfig } from "../world/index.ts"
 import type {
   CultivationEfficiencyConfig,
@@ -16,7 +16,7 @@ function clamp(value: number, min: number, max: number): number {
 
 /**
  * 修炼效率纯计算（v0.13）：功法五行 × 角色亲和度 × 世界参数 ⇒
- * 功法修炼速度倍率及其上限。供未来功法系统结算调用。
+ * 功法修炼速度倍率及其上限。由 Cultivation 的修为命令统一使用。
  *
  * 公式（全部系数与边界经 config 注入）：
  *
@@ -40,7 +40,7 @@ function clamp(value: number, min: number, max: number): number {
 export function calculatePracticeEfficiency(
   input: PracticeEfficiencyInput,
   config: CultivationEfficiencyConfig = CULTIVATION_EFFICIENCY_CONFIG,
-  tables: WorldTablesConfig = WORLD_CONFIG,
+  tables: WorldTablesConfig = queryWorldTables(),
 ): PracticeEfficiencyBreakdown {
   const configErrors = validateCultivationEfficiencyConfig(config)
   if (configErrors.length > 0) {
@@ -63,7 +63,7 @@ export function calculatePracticeEfficiency(
   }
 
   // 功法五行 → 亲和度键：沿用唯一映射表，不建第二套
-  const affinityScore = input.affinity[AFFINITY_KEY_BY_ELEMENT[input.techniqueElement]]
+  const affinityScore = queryAffinityScore(input.affinity, input.techniqueElement)
 
   const qiConcentration = tables.qiConcentration[input.world.qiConcentrationId]
   if (qiConcentration === undefined) {

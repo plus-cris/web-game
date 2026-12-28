@@ -1,7 +1,7 @@
-import { issueCommand } from "../../core/index.ts"
 import type { GameModule, ModuleBus } from "../../core/index.ts"
-import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
-import type { RandomSource } from "../../engine/rng/RandomSource.ts"
+import { issueCommand } from "../../core/index.ts"
+import { SeededRandom } from "./SeededRandom.ts"
+import type { RandomSource } from "./RandomSource.ts"
 import { rngChance, rngInt, rngNext, rngSeed } from "./Command.ts"
 import { rngStateQuery } from "./Query.ts"
 import type { RngState } from "./StateSchema.ts"
@@ -44,10 +44,10 @@ export class RngModule implements GameModule {
 }
 
 /**
- * RandomSource → CoreBus 的桥接适配器。
+ * RandomSource → ModuleBus 的桥接适配器。
  *
  * 既有纯函数实现（reincarnation / scheduler / conditions 等）接收
- * 注入的 RandomSource 接口——迁移期以本适配器把它们的随机消耗
+ * 注入的 RandomSource 接口——本适配器把它们的随机消耗
  * 路由到 RNG Module 的公开命令上，调用点零改动 ⇒ 消耗顺序零漂移。
  */
 export class BusRandomSource implements RandomSource {

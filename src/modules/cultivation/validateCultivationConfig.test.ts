@@ -1,0 +1,235 @@
+import { describe, expect, it } from "vitest"
+import { validateCultivationConfig } from "./index.ts"
+import type {
+  CultivationConfig,
+  CultivationNodeDefinition,
+} from "./index.ts"
+
+/** 独立节点常量：避免 noUncheckedIndexedAccess 下的索引访问类型问题 */
+const ROOT_NODE = {
+  id: "凡人:根基",
+  stage: "凡人",
+  phase: null,
+  requiredExp: 100,
+  next: "炼气:初期",
+  majorBreakthroughRate: 0.9,
+} satisfies CultivationNodeDefinition
+
+const CHUQI_NODE = {
+  id: "炼气:初期",
+  stage: "炼气",
+  phase: "初期",
+  requiredExp: 200,
+  next: "炼气:中期",
+} satisfies CultivationNodeDefinition
+
+const APEX_NODE = {
+  id: "炼气:中期",
+  stage: "炼气",
+  phase: "中期",
+  requiredExp: null,
+  next: null,
+} satisfies CultivationNodeDefinition
+
+/** 最小合法配置：单节点链，用于逐项破坏校验规则 */
+const VALID_CONFIG = {
+  stages: [
+    { id: "凡人", name: "凡人", phases: [] },
+    { id: "炼气", name: "炼气", phases: ["初期", "中期"] },
+  ],
+  nodes: [ROOT_NODE, CHUQI_NODE, APEX_NODE],
+  entryNodeId: "凡人:根基",
+} satisfies CultivationConfig
+
+function mutate(patch: Partial<CultivationConfig>): CultivationConfig {
+  return { ...VALID_CONFIG, ...patch }
+}
+
+describe("validateCultivationConfig", () => {
+  it("合法配置返回空错误列表", () => {
+    expect(validateCultivationConfig(VALID_CONFIG)).toEqual([])
+  })
+
+  it("entryNodeId 不存在 ⇒ 报错", () => {
+    const errors = validateCultivationConfig(mutate({ entryNodeId: "ghost" }))
+    expect(errors.some((e) => e.includes("entry"))).toBe(true)
+  })
+
+  it("next 指向不存在的节点 ⇒ 报错", () => {
+    const errors = validateCultivationConfig({
+      ...VALID_CONFIG,
+      nodes: [
+        {
+          id: "凡人:根基",
+          stage: "凡人",
+          phase: null,
+          requiredExp: 100,
+          next: "void",
+          majorBreakthroughRate: 0.9,
+        },
+        ...VALID_CONFIG.nodes.slice(1),
+      ],
+    })
+    expect(errors.some((e) => e.includes("void"))).toBe(true)
+  })
+
+  it("node.stage 不在 stages 表中 ⇒ 报错", () => {
+    const errors = validateCultivationConfig({
+      ...VALID_CONFIG,
+      nodes: [
+        {
+          id: "凡人:根基",
+          stage: "mortal",
+          phase: null,
+          requiredExp: 100,
+          next: "炼气:初期",
+          majorBreakthroughRate: 0.9,
+        },
+        ...VALID_CONFIG.nodes.slice(1),
+      ],
+    })
+    expect(errors.some((e) => e.includes("mortal"))).toBe(true)
+  })
+
+  it("无 phase 的 stage 却带了 phase ⇒ 报错", () => {
+    const errors = validateCultivationConfig({
+      ...VALID_CONFIG,
+      nodes: [
+        {
+          id: "凡人:根基",
+          stage: "凡人",
+          phase: "初期",
+          requiredExp: 100,
+          next: "炼气:初期",
+          majorBreakthroughRate: 0.9,
+        },
+        ...VALID_CONFIG.nodes.slice(1),
+      ],
+    })
+    expect(errors.some((e) => e.includes("phase"))).toBe(true)
+  })
+
+  it("phase 不属于所在 stage 的 phase 表 ⇒ 报错", () => {
+    const errors = validateCultivationConfig({
+      ...VALID_CONFIG,
+      nodes: [
+        ...VALID_CONFIG.nodes.slice(0, 2),
+        {
+          id: "炼气:后期",
+          stage: "炼气",
+          phase: "后期",
+          requiredExp: null,
+          next: null,
+        },
+      ],
+    })
+    expect(errors.some((e) => e.includes("后期"))).toBe(true)
+  })
+
+  it("requiredExp 为负数 ⇒ 报错", () => {
+    const errors = validateCultivationConfig({
+      ...VALID_CONFIG,
+      nodes: [
+        {
+          id: "凡人:根基",
+          stage: "凡人",
+          phase: null,
+          requiredExp: -1,
+          next: "炼气:初期",
+          majorBreakthroughRate: 0.9,
+        },
+        ...VALID_CONFIG.nodes.slice(1),
+      ],
+    })
+    expect(errors.some((e) => e.includes("requiredExp"))).toBe(true)
+  })
+
+  it("majorBreakthroughRate 越界（>1 或 <0）⇒ 报错", () => {
+    const over = validateCultivationConfig({
+      ...VALID_CONFIG,
+      nodes: [
+        {
+          id: "凡人:根基",
+          stage: "凡人",
+          phase: null,
+          requiredExp: 100,
+          next: "炼气:初期",
+          majorBreakthroughRate: 1.5,
+        },
+        ...VALID_CONFIG.nodes.slice(1),
+      ],
+    })
+    expect(over.some((e) => e.includes("majorBreakthroughRate"))).toBe(true)
+
+    const under = validateCultivationConfig({
+      ...VALID_CONFIG,
+      nodes: [
+        {
+          id: "凡人:根基",
+          stage: "凡人",
+          phase: null,
+          requiredExp: 100,
+          next: "炼气:初期",
+          majorBreakthroughRate: -0.1,
+        },
+        ...VALID_CONFIG.nodes.slice(1),
+      ],
+    })
+    expect(under.some((e) => e.includes("majorBreakthroughRate"))).toBe(true)
+  })
+
+  it("跨 stage 突破缺少 majorBreakthroughRate ⇒ 报错", () => {
+    const errors = validateCultivationConfig({
+      ...VALID_CONFIG,
+      nodes: [
+        { id: "凡人:根基", stage: "凡人", phase: null, requiredExp: 100, next: "炼气:初期" },
+        ...VALID_CONFIG.nodes.slice(1),
+      ],
+    })
+    expect(errors.some((e) => e.includes("majorBreakthroughRate"))).toBe(true)
+  })
+
+  it("同 stage 的 phase 突破携带 majorBreakthroughRate ⇒ 报错（字段对 phase 突破无效）", () => {
+    const errors = validateCultivationConfig({
+      ...VALID_CONFIG,
+      nodes: [
+        ROOT_NODE,
+        { ...CHUQI_NODE, majorBreakthroughRate: 0.5 },
+        APEX_NODE,
+      ],
+    })
+    expect(errors.some((e) => e.includes("炼气:初期"))).toBe(true)
+  })
+
+  it("节点 id 重复 ⇒ 报错", () => {
+    const errors = validateCultivationConfig({
+      ...VALID_CONFIG,
+      nodes: [ROOT_NODE, ROOT_NODE, CHUQI_NODE, APEX_NODE],
+    })
+    expect(errors.some((e) => e.includes("重复"))).toBe(true)
+  })
+
+  it("next 链成环 ⇒ 报错", () => {
+    const errors = validateCultivationConfig({
+      ...VALID_CONFIG,
+      nodes: [
+        {
+          id: "凡人:根基",
+          stage: "凡人",
+          phase: null,
+          requiredExp: 100,
+          next: "炼气:初期",
+          majorBreakthroughRate: 0.9,
+        },
+        {
+          id: "炼气:初期",
+          stage: "炼气",
+          phase: "初期",
+          requiredExp: 200,
+          next: "凡人:根基",
+        },
+      ],
+    })
+    expect(errors.some((e) => e.includes("环"))).toBe(true)
+  })
+})

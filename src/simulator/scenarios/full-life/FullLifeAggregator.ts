@@ -1,8 +1,8 @@
-import { ELEMENTS } from "../../../data/reincarnation.ts"
-import { RESOURCE_CONFIG } from "../../../data/resources.ts"
-import type { Element } from "../../../engine/CharacterProfile.ts"
+import { ELEMENTS } from "../../../data/module/rebirth/index.ts"
+import { RESOURCE_CONFIG } from "../../../data/module/resources/index.ts"
+import type { Element } from "../../../modules/character/index.ts"
 import type { SimulationAggregator } from "../../core/SimulationTypes.ts"
-import type { ResourceId } from "../../../engine/resources/resource.types.ts"
+import type { ResourceId } from "../../../modules/resources/index.ts"
 import { addNumericValue, createNumericSummary } from "../../stats/NumericSummary.ts"
 import type { NumericSummary } from "../../stats/NumericSummary.ts"
 import type { CountRate } from "../character-genesis/CharacterGenesisTypes.ts"
@@ -76,6 +76,10 @@ function createResult(): FullLifeSimulationResult {
     deathAge: createNumericSummary(),
     deathCause: {
       寿尽: createCountRate(),
+      气血耗尽: createCountRate(),
+      战败: createCountRate(),
+      天劫: createCountRate(),
+      走火入魔: createCountRate(),
     },
     finalRealm: {},
     finalExp: createNumericSummary(),
@@ -119,7 +123,6 @@ function checkSampleResourceConservation(
 
   for (const resource of FULL_LIFE_RESOURCE_IDS) {
     const definition = RESOURCE_CONFIG[resource]
-    const upper = definition.max === null ? Number.POSITIVE_INFINITY : definition.max
     const entries = sample.resourceEvents[resource] ?? []
     const terminal = sample.finalResources[resource]
 
@@ -165,7 +168,7 @@ function checkSampleResourceConservation(
           detail: `before ${entry.before} ≠ 前一事件 after ${previousAfter}`,
         })
       }
-      if (entry.after !== entry.before + entry.appliedDelta) {
+      if (Math.abs(entry.after - entry.before - entry.appliedDelta) > Number.EPSILON * 8 * Math.max(1, Math.abs(entry.before), Math.abs(entry.after))) {
         violations.push({
           runIndex,
           resource,
@@ -174,6 +177,8 @@ function checkSampleResourceConservation(
           detail: `after ${entry.after} ≠ before ${entry.before} + appliedDelta ${entry.appliedDelta}`,
         })
       }
+      const maximum = entry.maximum === undefined ? definition.max : entry.maximum
+      const upper = maximum === null ? Number.POSITIVE_INFINITY : maximum
       if (!(entry.after >= definition.min && entry.after <= upper)) {
         violations.push({
           runIndex,
@@ -211,6 +216,12 @@ export const fullLifeAggregator = {
     addNumericValue(state.naturalLifespan, sample.naturalLifespan)
     addNumericValue(state.deathAge, sample.deathAge)
     state.deathCause[sample.deathCause].count++
+    const caps = state.resourceCapMaxima ?? Object.fromEntries(FULL_LIFE_RESOURCE_IDS.map(id => [id, RESOURCE_CONFIG[id].max])) as Record<ResourceId, number | null>
+    for (const id of FULL_LIFE_RESOURCE_IDS) {
+      const maximum = sample.resourceCaps?.[id] === undefined ? RESOURCE_CONFIG[id].max : sample.resourceCaps[id]
+      caps[id] = caps[id] === null || maximum === null ? null : Math.max(caps[id], maximum)
+    }
+    state.resourceCapMaxima = caps
     bumpRealm(state.finalRealm, sample.finalRealm)
     addNumericValue(state.finalExp, sample.finalExp)
     addNumericValue(state.stageBreakthroughs, sample.stageBreakthroughs)

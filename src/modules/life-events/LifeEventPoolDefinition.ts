@@ -1,5 +1,6 @@
 import type { Condition } from "./Condition.ts"
 import type { LifeEventDefinition } from "./LifeEventDefinition.ts"
+import type { RealmGaussianConfig } from "./realmDistribution.ts"
 
 /**
  * EventPool 回答「这一类事件每 tick 怎么参与抽取」；
@@ -13,6 +14,10 @@ export interface EventPoolSelection {
   triggerChance?: number
   /** 同一个 LifeEvent 是否允许在同一 tick 内被同一 Pool 重复抽中。默认 false */
   replacement?: boolean
+  /** 遭遇池离散高斯正态分布权重配置（以玩家当前境界序号为均值） */
+  realmGaussian?: RealmGaussianConfig
+  /** 为 true 时，若池内无任何合格事件则直接跳过且不消耗 triggerChance RNG（用于终局池零 RNG 契约） */
+  skipRollIfNoEligible?: boolean
 }
 
 export interface LifeEventPoolDefinition {

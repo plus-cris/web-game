@@ -1,6 +1,6 @@
 import { defineCommand } from "../../core/index.ts"
 import type { ResourceId } from "./StateSchema.ts"
-import type { ResourceSettlement } from "../../engine/resources/settleResourceChange.ts"
+import type { ResourceSettlement } from "./settleResourceChange.ts"
 
 /**
  * Resources Module 对外命令。
@@ -19,6 +19,9 @@ export interface ResourcesApplyChangePayload {
   readonly characterId: string
   readonly resource: ResourceId
   readonly requestedDelta: number
+  readonly shieldable?: boolean
+  readonly deathCause?: "气血耗尽" | "战败" | "天劫"
+  readonly suppressDeath?: boolean
 }
 
 export const resourcesApplyChange = defineCommand<
@@ -26,3 +29,7 @@ export const resourcesApplyChange = defineCommand<
   ResourcesApplyChangePayload,
   ResourceSettlement
 >("resources.apply_change")
+
+/** 同步上限与战外盾；不补气血或真气。 */
+export const resourcesSynchronize = defineCommand<"resources.synchronize", void, void>("resources.synchronize")
+export const resourcesRestorePercent = defineCommand<"resources.restore_percent", { readonly characterId: string; readonly resource: "气血" | "真气"; readonly ratio: number }, ResourceSettlement>("resources.restore_percent")

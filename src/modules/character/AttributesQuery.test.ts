@@ -1,8 +1,9 @@
+import { createLifeState } from "./index.ts"
 import { describe, expect, it } from "vitest"
 import { CoreBus, issueCommand, runQuery } from "../../core/index.ts"
 import { createTestInnateProfile } from "../../testing/characterFixtures.ts"
 import { createTestGameState } from "../../testing/gameStateFixtures.ts"
-import { aggregateCharacterAttributes } from "../../systems/character/aggregateCharacterAttributes.ts"
+import { aggregateCharacterAttributes } from "../../testing/characterAttributesProjection.ts"
 import { CharacterModule, characterAttributesQuery, characterInitialize, characterSnapshotQuery } from "./index.ts"
 import type { CharacterStatsConfig } from "./index.ts"
 
@@ -26,7 +27,7 @@ describe("角色属性公开查询与 Owner 边界", () => {
     ] }
     const { bus, module } = setup(stats)
     const legacy = createTestGameState()
-    bus.dispatchCommand(issueCommand(characterInitialize, { innate: legacy.player.innate }))
+    bus.dispatchCommand(issueCommand(characterInitialize, { innate: legacy.player.innate, naturalLifespan: 80 }))
     const before = JSON.stringify(module.getState())
     for (const cultivation of [{ stage: "凡人", phase: null }, { stage: "炼气", phase: "初期" }]) {
       const { result, events } = bus.withEventTrace(() => bus.executeQuery(runQuery(characterAttributesQuery, cultivation)))
@@ -40,7 +41,7 @@ describe("角色属性公开查询与 Owner 边界", () => {
     expect(() => setup({ attributeFloor: 0.5, modifiers: [] })).toThrow(/属性配置非法/)
     const stats: CharacterStatsConfig = { attributeFloor: 0, modifiers: [] }
     const { bus } = setup(stats)
-    bus.dispatchCommand(issueCommand(characterInitialize, { innate: createTestInnateProfile() }))
+    bus.dispatchCommand(issueCommand(characterInitialize, { innate: createTestInnateProfile(), naturalLifespan: 80 }))
     stats.attributeFloor = 999
     expect(bus.executeQuery(runQuery(characterAttributesQuery, { stage: "凡人", phase: null })).luck).toBe(10)
   })
@@ -48,7 +49,7 @@ describe("角色属性公开查询与 Owner 边界", () => {
   it("初始化输入与查询结果均不能修改 Owner 的先天属性", () => {
     const { bus, module } = setup()
     const innate = createTestInnateProfile()
-    bus.dispatchCommand(issueCommand(characterInitialize, { innate }))
+    bus.dispatchCommand(issueCommand(characterInitialize, { innate, naturalLifespan: 80 }))
     innate.attributes.luck = 999
     const state = bus.executeQuery(runQuery(characterSnapshotQuery, undefined))
     expect(state?.innate.attributes.luck).toBe(10)
@@ -58,7 +59,7 @@ describe("角色属性公开查询与 Owner 边界", () => {
 
   it("恢复存档隔离输入，派生结果修改不会污染后续查询", () => {
     const { bus, module } = setup()
-    const state = { id: "player", age: 33, innate: createTestInnateProfile() }
+    const state = { id: "player", age: 33, innate: createTestInnateProfile(), life: createLifeState(80) }
     module.restore(state)
     state.age = 44
     state.innate.attributes.luck = 999

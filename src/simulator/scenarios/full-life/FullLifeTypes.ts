@@ -1,6 +1,7 @@
+import { DEATH_CAUSES } from "../../../modules/character/index.ts"
+import type { DeathCause } from "../../../modules/character/index.ts"
+import type { LifeConfig } from "../../../modules/rebirth/index.ts"
 import type { Element } from "../../../modules/character/index.ts"
-import type { DeathCause, LifeConfig } from "../../../modules/life/index.ts"
-import { RESOURCE_IDS } from "../../../modules/resources/index.ts"
 import type { ResourceId } from "../../../modules/resources/index.ts"
 import type { TechniqueId } from "../../../modules/techniques/index.ts"
 import type { NumericSummary } from "../../stats/NumericSummary.ts"
@@ -10,22 +11,31 @@ import type { CountRate } from "../character-genesis/CharacterGenesisTypes.ts"
  * full-life 场景配置：投胎 → 人生事件循环 → 死亡 的完整单局。
  * life 提供时覆盖默认生命内容表（测试注入小寿元参数加速闭环）；
  * maxYears 是循环安全上限（默认 200）：寿元由投胎动态决定，
- * 循环只以 life.status === "dead" 收场，达到上限仍未死亡
+ * 循环只以 player.life.status === "dead" 收场，达到上限仍未死亡
  * 视为配置 / 引擎缺陷，明确失败而非伪造死亡。
  */
+export type BreakthroughPolicy = "annual" | "retry"
 export interface FullLifeConfig {
+  breakthroughPolicy?: BreakthroughPolicy
   life?: LifeConfig
   maxYears?: number
 }
 
 /**
- * 死因全集（运行时枚举）。当前只有寿终一种；
- * 引入战斗 / 雷劫死因时在此登记，统计表自动获得新行。
+ * 死因全集（运行时枚举），单一来源指向 modules/character 的 DEATH_CAUSES。
  */
-export const FULL_LIFE_DEATH_CAUSES = ["寿尽"] as const satisfies readonly DeathCause[]
+export const FULL_LIFE_DEATH_CAUSES = DEATH_CAUSES satisfies readonly DeathCause[]
 
-/** 终值统计与资源模块使用同一组资源键。 */
-export const FULL_LIFE_RESOURCE_IDS = RESOURCE_IDS
+/**
+ * 后天资源全集（v0.9；v0.11 增真气）：终值统计的迭代源。
+ * 资源种类扩充时与 modules/resources 的 RESOURCE_IDS 同步登记。
+ */
+export const FULL_LIFE_RESOURCE_IDS = [
+  "气血",
+  "灵石",
+  "声望",
+  "真气",
+] as const satisfies readonly ResourceId[]
 
 /**
  * 无主修功法在动态键表中的行键（v0.15）：JSON 对象键必须是 string，
@@ -57,6 +67,7 @@ export interface FullLifeSample {
   cultivationInsightCount: number
   /** 终局时三项后天资源的持有量（v0.9） */
   finalResources: Record<ResourceId, number>
+  resourceCaps?: Record<ResourceId, number | null>
   /** v0.15：终局主修功法（从终态 acquired.techniques 读取，null = 无功法） */
   finalActiveTechniqueId: TechniqueId | null
   /**
@@ -73,6 +84,7 @@ export interface FullLifeSample {
  * before / after / appliedDelta 为事件结算事实，requestedDelta 为内容表申请值。
  */
 export interface ResourceLedgerEntry {
+  readonly maximum?: number | null
   readonly before: number
   readonly requestedDelta: number
   readonly appliedDelta: number
@@ -113,6 +125,7 @@ export interface IntelligenceInsightEntry {
 }
 
 export interface FullLifeSimulationResult {
+  resourceCapMaxima?: Record<ResourceId, number | null>
   total: number
   /** v0.12：投胎定数寿元分布（与 deathAge 对照可观察延寿类内容的未来效果） */
   naturalLifespan: NumericSummary

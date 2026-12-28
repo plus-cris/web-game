@@ -15,7 +15,7 @@ import type { CultivationEfficiencyConfig } from "../../../modules/cultivation/i
  * - defaultBaseSpeedCapBps = 15000：当前无正式功法数据表时的测试与
  *   内容统一口径，功法系统接入后由功法定义逐本覆盖。
  *
- * 结算逻辑在 systems/cultivation/practiceEfficiency.ts，本表只提供数值。
+ * 结算逻辑在 modules/cultivation/practiceEfficiency.ts，本表只提供数值。
  */
 export const CULTIVATION_EFFICIENCY_CONFIG = {
   nativeMultiplierBaseBps: 10000,

@@ -172,3 +172,11 @@ function buildSixtyJiazi(): readonly Pillar[] {
 
 export const JIAZI_CYCLE_LENGTH = 60
 export const SIXTY_JIAZI = buildSixtyJiazi() satisfies readonly Pillar[]
+
+export { LIFE_CONFIG } from "./life.ts"
+export type { LifeTable } from "./life.ts"
+export {
+  CHARACTER_NAME_MAX_LENGTH,
+  CHARACTER_SURNAMES,
+  CHARACTER_GIVEN_NAMES,
+} from "./names.ts"

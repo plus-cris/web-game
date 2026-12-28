@@ -4,7 +4,7 @@ import type {
 } from "./cultivation.types.ts"
 
 /**
- * 修炼配置静态校验：GameEngine 构造时调用一次，dispatch 突破命令时
+ * 修炼配置静态校验：RuntimeGame 构造时调用一次，dispatch 突破命令时
  * 只读取缓存结果。返回错误描述列表，空数组表示合法。
  *
  * 为什么在运行时校验而不只靠 TS：配置是数据（可注入 fixture、未来可

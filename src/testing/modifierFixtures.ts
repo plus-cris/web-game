@@ -1,5 +1,5 @@
-import type { GlobalModifiers } from "../engine/modifiers/modifier.types.ts"
-import { NEUTRAL_CULTIVATION_GAIN } from "../systems/cultivation/globalModifiers.ts"
+import type { GlobalModifiers } from "../modules/cultivation/index.ts"
+import { NEUTRAL_CULTIVATION_GAIN } from "../modules/cultivation/index.ts"
 
 /**
  * 中性全局修正 fixture（v0.14）：multiplierBps 10000（×1），
@@ -13,7 +13,7 @@ export function createNeutralModifiers(): GlobalModifiers {
 /**
  * 平铺倍率修正 fixture（测试结构精简切片 2 统一）：无功法来源、
  * speedCapBps = multiplierBps（倍率自身即上限，不做截断），
- * 用于倍率结算边界的翻译 / 注入测试（EffectResolver / GameEngine.modifiers）。
+ * 用于倍率结算边界的翻译 / 注入测试（EffectResolver / RuntimeGame.modifiers）。
  */
 export function createFlatMultiplierModifiers(multiplierBps: number): GlobalModifiers {
   return {

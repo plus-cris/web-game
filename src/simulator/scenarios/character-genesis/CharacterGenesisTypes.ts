@@ -4,12 +4,12 @@ import type {
   Bazi,
   CharacterAttributes,
   Element,
-} from "../../../engine/CharacterProfile.ts"
+} from "../../../modules/character/index.ts"
 import type {
   QiConcentrationId,
   WorldBackgroundId,
   WorldState,
-} from "../../../engine/world/world.types.ts"
+} from "../../../modules/world/index.ts"
 
 export type CharacterGenesisConfig = Record<string, never>
 

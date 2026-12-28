@@ -1,4 +1,4 @@
-import type { LifeConfig } from "../systems/life/life.types.ts"
+import type { LifeConfig } from "../modules/rebirth/index.ts"
 
 /**
  * 锁定寿元的测试 LifeConfig（测试结构精简切片 2 统一）：

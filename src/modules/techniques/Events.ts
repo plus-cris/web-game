@@ -1,5 +1,5 @@
 import { defineEvent } from "../../core/index.ts"
-import type { TechniqueId } from "./StateSchema.ts"
+import type { TechniqueId } from "./Config.ts"
 
 /**
  * Techniques Module 发布的公开事件。
@@ -18,3 +18,9 @@ export interface TechniqueLearnedPayload {
 export const techniqueLearned = defineEvent<"technique.learned", TechniqueLearnedPayload>(
   "technique.learned",
 )
+
+export interface TechniqueActivatedPayload {
+  readonly previousTechniqueId: TechniqueId | null
+  readonly techniqueId: TechniqueId
+}
+export const techniqueActivated = defineEvent<"technique.activated", TechniqueActivatedPayload>("technique.activated")

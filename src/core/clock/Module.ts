@@ -2,8 +2,9 @@ import type { CoreBus } from "../bus/index.ts"
 import { emitEvent, commandRejected, EngineReentrancyError } from "../contracts/index.ts"
 import { advanceTicksCommand } from "./Command.ts"
 import type { AdvanceTicksPayload, AdvanceTicksResult } from "./Command.ts"
-import { timeAdvanced, tickCompleted, tickInterrupted, tickStarted } from "./Events.ts"
-import { currentYearQuery } from "./Query.ts"
+import { timeAdvanced, seasonAdvanced, tickCompleted, tickInterrupted, tickStarted } from "./Events.ts"
+import { calendarFromTicks, elapsedSeasons } from "./Calendar.ts"
+import { currentYearQuery, currentTimeQuery } from "./Query.ts"
 import type { ClockState } from "./StateSchema.ts"
 import { createClockState } from "./StateSchema.ts"
 
@@ -11,10 +12,10 @@ import { createClockState } from "./StateSchema.ts"
  * Clock Module（Core 生命周期 Owner）。
  *
  * 职责边界：
- * - 唯一拥有并推进 ClockState（year）；
+ * - 唯一拥有并推进 ClockState（ticks）；
  * - 驱动 Tick 生命周期消息（started / completed / interrupted）；
- * - 每个 Tick 发布公开事件 time.advanced，由订阅的 Module 自行
- *   落地各自的 State（Character 的 age、LifeEvents 的 tick 结算）；
+ * - 跨年发布 time.advanced，跨季发布 time.season_advanced，由订阅的 Module 自行
+ *   落地各自的 State（Character 的 age、LifeEvents 的季度结算）；
  * - 中断判断经注入谓词（组合层把「终局」游戏规则查询包装注入），
  *   本模块不识别任何具体游戏消息；
  * - 不含游戏数值、不消费 RNG、不修改其他 Module 的 State。
@@ -63,10 +64,10 @@ export class ClockModule {
   /** 用既有状态恢复（存档回填） */
   restore(state: ClockState): void {
     if (this.advancing) throw new EngineReentrancyError()
-    if (!Number.isSafeInteger(state.year) || state.year < 0) {
-      throw new RangeError("时钟存档的 year 必须是非负安全整数")
+    if (!Number.isSafeInteger(state.ticks) || state.ticks < 0) {
+      throw new RangeError("时钟存档的 ticks 必须是非负安全整数")
     }
-    this.state = Object.freeze({ year: state.year })
+    this.state = Object.freeze({ ticks: state.ticks })
   }
 
   /** 只读导出当前 slice（快照组合用；返回冻结副本语义的引用） */
@@ -76,7 +77,8 @@ export class ClockModule {
 
   register(bus: CoreBus): void {
     bus.registerCommand(advanceTicksCommand, (payload) => this.advance(bus, payload))
-    bus.registerQuery(currentYearQuery, () => ({ year: this.state.year }))
+    bus.registerQuery(currentYearQuery, () => ({ year: calendarFromTicks(this.state.ticks).year }))
+    bus.registerQuery(currentTimeQuery, () => calendarFromTicks(this.state.ticks))
   }
 
   private advance(bus: CoreBus, payload: AdvanceTicksPayload): AdvanceTicksResult {
@@ -114,7 +116,7 @@ export class ClockModule {
       return { executedTicks: 0, interrupted: false }
     }
 
-    if (!Number.isSafeInteger(this.state.year + amount)) {
+    if (!Number.isSafeInteger(this.state.ticks + amount)) {
       bus.publishEvent(emitEvent(commandRejected, {
         command: this.commandCarrier(payload),
         reason: "时间推进超出安全整数范围",
@@ -125,15 +127,18 @@ export class ClockModule {
     for (let tickIndex = 0; tickIndex < amount; tickIndex++) {
       bus.publishEvent(emitEvent(tickStarted, { tickIndex }))
 
-      // 落地自身 year（Owner-first），再发布公开事实
-      const from = this.state.year
-      const to = from + 1
-      this.state = Object.freeze({ year: to })
-      bus.publishEvent(emitEvent(timeAdvanced, { from, to }))
+      // 先落地累计 Tick；跨年先增长年龄，再结算本季事件（含寿尽判断）。
+      const from = calendarFromTicks(this.state.ticks).year
+      const fromSeason = elapsedSeasons(this.state.ticks)
+      this.state = Object.freeze({ ticks: this.state.ticks + 1 })
+      const to = calendarFromTicks(this.state.ticks).year
+      if (to !== from) bus.publishEvent(emitEvent(timeAdvanced, { from, to }))
+      const toSeason = elapsedSeasons(this.state.ticks)
+      if (toSeason !== fromSeason) bus.publishEvent(emitEvent(seasonAdvanced, { from: fromSeason, to: toSeason }))
 
       if (this.interrupted()) {
         bus.publishEvent(
-          emitEvent(tickInterrupted, { tickIndex, executedTicks: tickIndex + 1 }),
+          emitEvent(tickInterrupted, { tickIndex, executedTicks: tickIndex + 1, remainingTicks: amount - tickIndex - 1 }),
         )
         return { executedTicks: tickIndex + 1, interrupted: true }
       }
@@ -141,7 +146,7 @@ export class ClockModule {
       // completed 的订阅者也可能触发中断，必须在下一 Tick 开始前检查。
       if (this.interrupted()) {
         bus.publishEvent(
-          emitEvent(tickInterrupted, { tickIndex, executedTicks: tickIndex + 1 }),
+          emitEvent(tickInterrupted, { tickIndex, executedTicks: tickIndex + 1, remainingTicks: amount - tickIndex - 1 }),
         )
         return { executedTicks: tickIndex + 1, interrupted: true }
       }

@@ -1,13 +1,12 @@
-import type { TechniqueId, TechniqueState } from "../../engine/techniques/technique.types.ts"
+import type { ActiveBuff } from "../battle/index.ts"
+import type { TechniqueId } from "./Config.ts"
 
-/**
- * Techniques Module 的持久 State Slice（唯一 Owner：modules/techniques）。
- *
- * 只存 ID，不缓存名称 / 品级 / 五行 / 派生倍率——定义查注入功法表，
- * 数据表调参后存档不失配。knownTechniqueIds 无重复（落地幂等）；
- * 首次学会自动设为主修，后续学习不覆盖主修（v0.15 无切换主修命令）。
- *
- * 迁移期说明：类型暂从 engine/techniques/ 引用（data/techniques.ts
- * 同源），切片 5 物理搬移时归位。
- */
-export type { TechniqueId, TechniqueState }
+/** Techniques 唯一持有功法 ID；定义、品级和倍率按配置派生，不重复持久化。 */
+export interface TechniqueState {
+  readonly knownTechniqueIds: readonly TechniqueId[]
+  readonly activeTechniqueId: TechniqueId | null
+  readonly knownArtIds?: readonly string[]
+  readonly equippedArtIds?: readonly string[]
+  readonly activeCooldowns?: Readonly<Record<string, number>>
+  readonly worldBuff?: { readonly techniqueId: string; readonly expiresAt: number; readonly buff: ActiveBuff } | null
+}

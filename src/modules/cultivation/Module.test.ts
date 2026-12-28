@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest"
 import { CoreBus, defineQuery, issueCommand, runQuery } from "../../core/index.ts"
 import { RngModule, createRngState } from "../rng/index.ts"
-import { SeededRandom } from "../../engine/rng/SeededRandom.ts"
+import { SeededRandom } from "../rng/index.ts"
 import { createTestGameState } from "../../testing/gameStateFixtures.ts"
 import { CULTIVATION_CONFIG } from "../../data/module/cultivation/index.ts"
-import { TECHNIQUE_TABLE } from "../../data/techniques.ts"
+import { TECHNIQUE_TABLE } from "../../data/module/techniques/index.ts"
 import {
-  CultivationModule, cultivationAdd, cultivationBreakthrough, cultivationInitialize,
+  CultivationModule, cultivationAdd, cultivationAdvancePhase, cultivationBreakthrough,
+  cultivationInitialize, cultivationSettleTribulation,
   cultivationStateQuery, cultivationModifiersQuery, cultivationGained,
   cultivationBreakthroughAttempted, deriveGlobalModifiers,
 } from "./index.ts"
+import { defineCommand } from "../../core/index.ts"
+import type { BattleReport } from "../battle/index.ts"
 import type { CultivationExternalContext, CultivationModuleOptions } from "./index.ts"
 
 const contextQuery = defineQuery<"测试.修炼上下文", void, CultivationExternalContext>("测试.修炼上下文")
@@ -50,7 +53,7 @@ describe("Cultivation Owner", () => {
     expect(s.rng.getState()).toEqual(createRngState(314159))
   })
 
-  it("大境界恰好消耗一次随机、累计修为保留，小阶段零随机且只推进一阶", () => {
+  it("大境界恰好消耗一次随机、累计修为保留；小阶段手动突破被拒，事件推进零随机且只推进一阶", () => {
     const s = setup()
     s.add(1000)
     const expectedRng = new SeededRandom(314159)
@@ -59,9 +62,55 @@ describe("Cultivation Owner", () => {
     expect(events.map(e => e.type)).toEqual(["cultivation.breakthrough_attempted", success ? "cultivation.stage_advanced" : "cultivation.breakthrough_failed"])
     expect(s.rng.getState().state).toBe(expectedRng.getState())
     s.module.restore({ stage: "炼气", phase: "初期", exp: 1000 })
-    expect(s.advance().map(e => e.type)).toEqual(["cultivation.breakthrough_attempted", "cultivation.phase_advanced"])
+    const rejected = s.advance()
+    expect(rejected[0]).toMatchObject({ type: "command.rejected", code: "CULTIVATION_PHASE_EVENT_ONLY" })
+    expect(s.read()).toEqual({ stage: "炼气", phase: "初期", exp: 1000 })
+    expect(s.rng.getState().state).toBe(expectedRng.getState())
+    expect(s.bus.dispatchCommand(issueCommand(cultivationAdvancePhase, undefined)).map(e => e.type)).toEqual([
+      "cultivation.breakthrough_attempted",
+      "cultivation.phase_advanced",
+    ])
     expect(s.read()).toEqual({ stage: "炼气", phase: "中期", exp: 1000 })
     expect(s.rng.getState().state).toBe(expectedRng.getState())
+  })
+
+  it("大境界雷劫战斗模式：胜利关闭战报后晋升，战败直接结算失败", () => {
+    let outcome: BattleReport["outcome"] = "victory"
+    let alive = true
+    const mockBattle = defineCommand<"测试.雷劫战斗", string, BattleReport>("测试.雷劫战斗")
+    const isAlive = defineQuery<"测试.存活", void, boolean>("测试.存活")
+    const s = setup({
+      startTribulationBattle: (enemyId) => issueCommand(mockBattle, enemyId),
+      isAlive: runQuery(isAlive, undefined),
+    })
+    s.bus.registerCommand(mockBattle, () => ({
+      participants: { player: "玩家", enemy: "炼气雷劫化形" },
+      outcome,
+      actions: 1,
+      elapsed: 100,
+      player: { hp: outcome === "defeat" ? 0 : 80, qi: 30, shield: 0 },
+      enemy: { hp: outcome === "victory" ? 0 : 40, qi: 0, shield: 0 },
+      facts: [],
+    }))
+    s.bus.registerQuery(isAlive, () => alive)
+    s.add(1000)
+
+    const attempted = s.advance()
+    expect(attempted.map(e => e.type)).toEqual(["cultivation.breakthrough_attempted"])
+    expect(s.read().pendingTribulation?.enemyId).toBe("炼气雷劫化形")
+    expect(s.read().stage).toBe("凡人")
+    const settled = s.bus.dispatchCommand(issueCommand(cultivationSettleTribulation, undefined))
+    expect(settled.map(e => e.type)).toEqual(["cultivation.stage_advanced"])
+    expect(s.read()).toEqual({ stage: "炼气", phase: "初期", exp: 1000 })
+
+    // 战败分支直接结算失败，不保留 pendingTribulation
+    s.module.restore({ stage: "炼气", phase: "大圆满", exp: 5000 })
+    outcome = "defeat"
+    alive = false
+    const failed = s.advance()
+    expect(failed.map(e => e.type)).toEqual(["cultivation.breakthrough_attempted", "cultivation.breakthrough_failed"])
+    expect(s.read().pendingTribulation).toBeUndefined()
+    expect(s.read().stage).toBe("炼气")
   })
 
   it("失败仍消耗随机，顶点拒绝不改引用", () => {
@@ -71,7 +120,7 @@ describe("Cultivation Owner", () => {
     expect(s.advance()[1]?.type).toBe("cultivation.breakthrough_failed")
     expect(s.read()).toBe(before)
     expect(s.rng.getState()).not.toEqual(createRngState(314159))
-    s.module.restore({ stage: "炼气", phase: "大圆满", exp: 1000 })
+    s.module.restore({ stage: "元婴", phase: "大圆满", exp: 1000 })
     const apex = s.read()
     const rng = s.rng.getState().state
     expect(s.advance()[0]).toMatchObject({ code: "CULTIVATION_APEX_REACHED" })

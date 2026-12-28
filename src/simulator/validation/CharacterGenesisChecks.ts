@@ -1,6 +1,6 @@
-import { ATTRIBUTE_KEYS, ELEMENTS } from "../../data/reincarnation.ts"
-import type { Affinity, CharacterAttributes } from "../../engine/CharacterProfile.ts"
-import { QI_CONCENTRATION_IDS, WORLD_BACKGROUND_IDS } from "../../engine/world/world.types.ts"
+import { ATTRIBUTE_KEYS, ELEMENTS } from "../../data/module/rebirth/index.ts"
+import type { Affinity, CharacterAttributes } from "../../modules/character/index.ts"
+import { QI_CONCENTRATION_IDS, WORLD_BACKGROUND_IDS } from "../../modules/world/index.ts"
 import { runCharacterGenesisSimulation } from "../cli.ts"
 import type { CharacterGenesisSimulationResult } from "../scenarios/character-genesis/CharacterGenesisTypes.ts"
 import {

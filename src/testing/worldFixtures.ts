@@ -1,4 +1,4 @@
-import type { WorldState } from "../engine/world/world.types.ts"
+import type { WorldState } from "../modules/world/index.ts"
 
 /**
  * 统一世界 fixture（v0.13）：GameState.world 必填后，测试一律从这里
